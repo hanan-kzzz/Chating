@@ -1,0 +1,121 @@
+'use strict';
+
+const http = require('http');
+const path = require('path');
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const { Server } = require('socket.io');
+
+const config = require('./config');
+const { getDb } = require('./db');
+const { registerSocketHandlers } = require('./socket/handler');
+const { startCleanupScheduler, runCleanupPass } = require('./utils/cleanup');
+const createRoomsRouter = require('./routes/rooms');
+const createMessagesRouter = require('./routes/messages');
+const createModerationRouter = require('./routes/moderation');
+const createIceRouter = require('./routes/ice');
+
+function createAppServer() {
+  const app = express();
+  const server = http.createServer(app);
+
+  const io = new Server(server, {
+    cors: {
+      origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(',').map((s) => s.trim()),
+      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    },
+    maxHttpBufferSize: 1e6, // 1 MB max socket payload (files go via /attachments)
+  });
+
+  // Security headers
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          mediaSrc: ["'self'", 'blob:'],
+          connectSrc: ["'self'", 'ws:', 'wss:'],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    })
+  );
+
+  app.use(
+    cors({
+      origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(',').map((s) => s.trim()),
+    })
+  );
+
+  app.use(express.json({ limit: '512kb' }));
+
+  // Health check
+  app.get('/api/health', (req, res) => {
+    res.json({
+      status: 'ok',
+      mode: config.useMemoryDb ? 'memory' : 'supabase',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // API Routes
+  app.use('/api/rooms', createRoomsRouter(io));
+  app.use('/api/rooms', createMessagesRouter());
+  app.use('/api/rooms', createModerationRouter(io));
+  app.use('/api/ice-servers', createIceRouter());
+
+  // Static Frontend (PWA)
+  const publicDir = path.join(__dirname, '..', 'public');
+  app.use(express.static(publicDir, { extensions: ['html'] }));
+
+  // SPA fallback for invite/room deep links
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+
+  // Error handler
+  app.use((err, req, res, _next) => {
+    const status = err.status || 500;
+    const message = config.nodeEnv === 'production' && status === 500
+      ? 'Internal server error.'
+      : err.message || 'Internal server error.';
+    if (status === 500) {
+      console.error('[Server Error]', err);
+    }
+    res.status(status).json({ error: message });
+  });
+
+  registerSocketHandlers(io);
+
+  return { app, server, io };
+}
+
+async function start() {
+  const db = getDb();
+  // Reset any stale online flags after server restart
+  await db.setAllParticipantsOffline().catch(() => {});
+  // Run initial cleanup pass
+  await runCleanupPass().catch(() => {});
+  const cleanupTimer = startCleanupScheduler(config.cleanupIntervalMs);
+
+  const { server } = createAppServer();
+  server.listen(config.port, () => {
+    console.log(`QuietRoom server listening on http://localhost:${config.port} (db: ${config.useMemoryDb ? 'memory' : 'supabase'})`);
+  });
+
+  return { server, cleanupTimer };
+}
+
+if (require.main === module) {
+  start();
+}
+
+module.exports = { createAppServer, start };

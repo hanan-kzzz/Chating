@@ -1,0 +1,918 @@
+// QuietRoom Messaging Module (E2EE Chat, Replies, Edits, Reactions, Files, Voice, Search)
+
+import { apiFetch } from './api.js';
+import { emitWithAck, getSocket } from './socket.js';
+import {
+  encryptMessage,
+  decryptMessage,
+  verifyMessageSignature,
+  encryptBytes,
+  decryptBytes,
+} from './crypto.js';
+import { iconSvg, escapeHtml, formatMessageHtml, playNotificationChime, showToast } from './ui.js';
+
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🎉'];
+const COMPOSER_EMOJIS = [
+  '😀','😂','🥹','😍','🤔','👍','👎',
+  '❤️','🔥','🎉','👏','🙏','🤝','✨',
+  '😎','🥳','😢','😮','😡','✅','🔒',
+];
+
+export class ChatController {
+  constructor({ getState, onUnreadChange }) {
+    this.getState = getState;
+    this.onUnreadChange = onUnreadChange;
+    this.messages = []; // decrypted message objects
+    this.seenIds = new Set();
+    this.blobUrlCache = new Map(); // attachmentId -> objectUrl
+    this.replyTo = null;
+    this.editingMessage = null;
+    this.searchQuery = '';
+    this.typingPeers = new Map(); // participantId -> timeoutId
+    this.typingDebounce = null;
+    this.isRecording = false;
+    this.mediaRecorder = null;
+    this.recordedChunks = [];
+    this.recordInterval = null;
+    this.recordSeconds = 0;
+    this.disappearAfterSeconds = 0;
+    this.expiryTimers = new Map();
+
+    this.bindDom();
+  }
+
+  bindDom() {
+    this.listEl = document.getElementById('message-list');
+    this.skeletonEl = document.getElementById('message-skeleton');
+    this.inputEl = document.getElementById('message-input');
+    this.sendBtn = document.getElementById('btn-send-message');
+    this.attachBtn = document.getElementById('btn-attach-file');
+    this.fileInput = document.getElementById('file-input');
+    this.voiceBtn = document.getElementById('btn-record-voice');
+    this.voiceBar = document.getElementById('voice-recording-bar');
+    this.voiceTimerEl = document.getElementById('voice-rec-timer');
+    this.cancelVoiceBtn = document.getElementById('btn-cancel-voice');
+    this.sendVoiceBtn = document.getElementById('btn-send-voice');
+    this.typingEl = document.getElementById('typing-indicator');
+    this.contextEl = document.getElementById('composer-context');
+    this.contextTitleEl = document.getElementById('composer-context-title');
+    this.contextPreviewEl = document.getElementById('composer-context-preview');
+    this.cancelContextBtn = document.getElementById('btn-cancel-context');
+    this.unreadJumpBtn = document.getElementById('btn-unread-jump');
+    this.searchBar = document.getElementById('search-bar');
+    this.searchInput = document.getElementById('input-search-messages');
+    this.searchCountEl = document.getElementById('search-count');
+
+    this.inputEl.addEventListener('input', () => {
+      this.autoResizeInput();
+      this.sendBtn.disabled = this.inputEl.value.trim().length === 0;
+      this.notifyTyping();
+    });
+
+    this.inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (!this.sendBtn.disabled) this.handleSendText();
+      }
+    });
+
+    this.sendBtn.addEventListener('click', () => this.handleSendText());
+    this.cancelContextBtn.addEventListener('click', () => this.clearContext());
+
+    this.attachBtn.addEventListener('click', () => this.fileInput.click());
+    this.fileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) this.handleFileUpload(file);
+    });
+
+    this.voiceBtn.addEventListener('click', () => this.startVoiceRecording());
+    this.cancelVoiceBtn.addEventListener('click', () => this.stopVoiceRecording(false));
+    this.sendVoiceBtn.addEventListener('click', () => this.stopVoiceRecording(true));
+
+    this.unreadJumpBtn.addEventListener('click', () => {
+      this.scrollToBottom(true);
+      this.unreadJumpBtn.classList.add('hidden');
+    });
+
+    this.listEl.addEventListener('scroll', () => {
+      if (this.isNearBottom()) {
+        this.unreadJumpBtn.classList.add('hidden');
+        this.markVisibleAsRead();
+      }
+    });
+
+    document.getElementById('btn-toggle-search').addEventListener('click', () => {
+      this.searchBar.classList.toggle('hidden');
+      if (!this.searchBar.classList.contains('hidden')) {
+        this.searchInput.focus();
+      } else {
+        this.searchQuery = '';
+        this.searchInput.value = '';
+        this.renderAllMessages();
+      }
+    });
+
+    document.getElementById('btn-close-search').addEventListener('click', () => {
+      this.searchBar.classList.add('hidden');
+      this.searchQuery = '';
+      this.searchInput.value = '';
+      this.renderAllMessages();
+    });
+
+    this.searchInput.addEventListener('input', () => {
+      this.searchQuery = this.searchInput.value.trim().toLowerCase();
+      this.renderAllMessages();
+    });
+
+    // Disappearing timer popover
+    this.disappearBtn = document.getElementById('btn-disappear-timer');
+    this.disappearMenu = document.getElementById('disappear-menu');
+    this.disappearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.emojiPopover.classList.add('hidden');
+      this.disappearMenu.classList.toggle('hidden');
+    });
+    this.disappearMenu.querySelectorAll('.popover-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        this.disappearAfterSeconds = parseInt(item.getAttribute('data-seconds'), 10) || 0;
+        this.disappearMenu.querySelectorAll('.popover-item').forEach((i) => i.classList.remove('active'));
+        item.classList.add('active');
+        this.disappearBtn.classList.toggle('btn-timer-active', this.disappearAfterSeconds > 0);
+        this.disappearBtn.title = `Disappearing timer: ${item.textContent}`;
+        this.disappearMenu.classList.add('hidden');
+        if (this.disappearAfterSeconds > 0) showToast(`Disappearing messages: ${item.textContent}`);
+      });
+    });
+
+    // Emoji picker popover
+    this.emojiBtn = document.getElementById('btn-emoji-picker');
+    this.emojiPopover = document.getElementById('emoji-picker-popover');
+    for (const em of COMPOSER_EMOJIS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'emoji-btn';
+      b.textContent = em;
+      b.addEventListener('click', () => {
+        const start = this.inputEl.selectionStart ?? this.inputEl.value.length;
+        const end = this.inputEl.selectionEnd ?? this.inputEl.value.length;
+        const v = this.inputEl.value;
+        this.inputEl.value = v.slice(0, start) + em + v.slice(end);
+        this.inputEl.focus();
+        this.inputEl.selectionStart = this.inputEl.selectionEnd = start + em.length;
+        this.sendBtn.disabled = this.inputEl.value.trim().length === 0;
+        this.emojiPopover.classList.add('hidden');
+      });
+      this.emojiPopover.appendChild(b);
+    }
+    this.emojiBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.disappearMenu.classList.add('hidden');
+      this.emojiPopover.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => {
+      this.disappearMenu.classList.add('hidden');
+      this.emojiPopover.classList.add('hidden');
+    });
+
+    // Pinned bar controls
+    this.pinnedBar = document.getElementById('pinned-bar');
+    this.pinnedBarText = document.getElementById('pinned-bar-text');
+    document.getElementById('btn-jump-pinned').addEventListener('click', () => {
+      const pinned = this.messages.find((m) => m.is_pinned && !m.is_deleted);
+      if (pinned) {
+        const el = this.listEl.querySelector(`[data-msg-id="${pinned.id}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    document.getElementById('btn-unpin-bar').addEventListener('click', () => {
+      const pinned = this.messages.find((m) => m.is_pinned && !m.is_deleted);
+      if (pinned) this.togglePin(pinned.id, false);
+    });
+  }
+
+  autoResizeInput() {
+    this.inputEl.style.height = 'auto';
+    this.inputEl.style.height = `${Math.min(this.inputEl.scrollHeight, 120)}px`;
+  }
+
+  isNearBottom() {
+    return this.listEl.scrollHeight - this.listEl.scrollTop - this.listEl.clientHeight < 90;
+  }
+
+  scrollToBottom(smooth = false) {
+    this.listEl.scrollTo({
+      top: this.listEl.scrollHeight,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  }
+
+  clearRoomState() {
+    this.messages = [];
+    this.seenIds.clear();
+    this.clearContext();
+    this.typingPeers.clear();
+    this.updateTypingUi();
+    for (const t of this.expiryTimers.values()) clearTimeout(t);
+    this.expiryTimers.clear();
+    this.pinnedBar?.classList.add('hidden');
+    for (const url of this.blobUrlCache.values()) {
+      URL.revokeObjectURL(url);
+    }
+    this.blobUrlCache.clear();
+    this.listEl.querySelectorAll('.msg-row, .empty-chat-note').forEach((el) => el.remove());
+  }
+
+  showSkeleton(show) {
+    this.skeletonEl.classList.toggle('hidden', !show);
+  }
+
+  async loadHistory(roomId) {
+    this.clearRoomState();
+    this.showSkeleton(true);
+    try {
+      const data = await apiFetch(`/api/rooms/${roomId}/messages?limit=50`);
+      this.showSkeleton(false);
+      for (const raw of data.messages || []) {
+        await this.ingestRawMessage(raw, false);
+      }
+      this.renderAllMessages();
+      this.updatePinnedBar();
+      this.scrollToBottom(false);
+      this.markVisibleAsRead();
+    } catch (err) {
+      this.showSkeleton(false);
+      showToast(err.message || 'Failed to load message history.');
+    }
+  }
+
+  async ingestRawMessage(raw, shouldRender = true) {
+    if (this.seenIds.has(raw.id) || this.seenIds.has(raw.client_msg_id)) {
+      return;
+    }
+    this.seenIds.add(raw.id);
+    if (raw.client_msg_id) this.seenIds.add(raw.client_msg_id);
+
+    const { roomKey, participants } = this.getState();
+    let text = '';
+    let verified = false;
+
+    if (raw.is_deleted) {
+      text = '';
+    } else if (roomKey && raw.ciphertext && raw.iv) {
+      try {
+        const decrypted = await decryptMessage(roomKey, raw.ciphertext, raw.iv);
+        text = decrypted?.text ?? '';
+        const sender = participants.find((p) => p.id === raw.sender_participant_id);
+        if (sender?.identity_public_key && raw.signature) {
+          verified = await verifyMessageSignature(
+            sender.identity_public_key,
+            raw.ciphertext,
+            raw.iv,
+            raw.signature
+          );
+        }
+      } catch {
+        text = '[Unable to decrypt message]';
+      }
+    } else {
+      text = '[Waiting for encryption key...]';
+    }
+
+    const msgObj = { ...raw, decryptedText: text, verified };
+    if (msgObj.disappear_at && Date.parse(msgObj.disappear_at) <= Date.now()) {
+      return;
+    }
+    this.messages.push(msgObj);
+    this.scheduleExpiry(msgObj);
+
+    if (shouldRender) {
+      const { participant } = this.getState();
+      if (participant && msgObj.sender_participant_id !== participant.id) {
+        playNotificationChime();
+      }
+      const wasNearBottom = this.isNearBottom();
+      this.renderSingleMessage(msgObj);
+      this.updatePinnedBar();
+      if (wasNearBottom) {
+        this.scrollToBottom(true);
+        this.markVisibleAsRead();
+      } else {
+        this.unreadJumpBtn.classList.remove('hidden');
+      }
+    }
+  }
+
+  scheduleExpiry(msg) {
+    if (!msg.disappear_at || this.expiryTimers.has(msg.id)) return;
+    const delay = Date.parse(msg.disappear_at) - Date.now();
+    if (delay <= 0) return;
+    const timer = setTimeout(() => {
+      this.expiryTimers.delete(msg.id);
+      this.messages = this.messages.filter((m) => m.id !== msg.id);
+      this.listEl.querySelector(`[data-msg-id="${msg.id}"]`)?.remove();
+      this.updatePinnedBar();
+    }, delay);
+    this.expiryTimers.set(msg.id, timer);
+  }
+
+  async redecryptAll() {
+    const { roomKey } = this.getState();
+    if (!roomKey) return;
+    for (const msg of this.messages) {
+      if (!msg.is_deleted && msg.ciphertext && msg.iv) {
+        try {
+          const dec = await decryptMessage(roomKey, msg.ciphertext, msg.iv);
+          msg.decryptedText = dec?.text ?? '';
+        } catch {
+          // keep existing
+        }
+      }
+    }
+    this.renderAllMessages();
+  }
+
+  renderAllMessages() {
+    this.listEl.querySelectorAll('.msg-row, .empty-chat-note').forEach((el) => el.remove());
+    let matchCount = 0;
+
+    if (this.messages.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'msg-row system empty-chat-note';
+      empty.textContent = 'Messages in this room are end-to-end encrypted.';
+      this.listEl.appendChild(empty);
+    } else {
+      for (const msg of this.messages) {
+        const isMatch = this.searchQuery && !msg.is_deleted && msg.decryptedText.toLowerCase().includes(this.searchQuery);
+        if (isMatch) matchCount++;
+        this.renderSingleMessage(msg, isMatch);
+      }
+    }
+
+    if (this.searchQuery) {
+      this.searchCountEl.textContent = `${matchCount} match${matchCount === 1 ? '' : 'es'}`;
+    } else {
+      this.searchCountEl.textContent = '';
+    }
+  }
+
+  renderSingleMessage(msg, isSearchMatch = false) {
+    const { participant } = this.getState();
+    const isOwn = participant && msg.sender_participant_id === participant.id;
+    const isOwner = participant && participant.role === 'owner';
+
+    const existing = this.listEl.querySelector(`[data-msg-id="${msg.id}"]`);
+    if (existing) existing.remove();
+    this.listEl.querySelector('.empty-chat-note')?.remove();
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${isOwn ? 'own' : ''} ${isSearchMatch ? 'search-match' : ''}`;
+    row.dataset.msgId = msg.id;
+
+    if (!isOwn) {
+      const senderEl = document.createElement('div');
+      senderEl.className = 'msg-sender';
+      senderEl.innerHTML = `<span>${escapeHtml(msg.sender_name || 'Participant')}</span>`;
+      if (msg.verified) {
+        const shield = document.createElement('span');
+        shield.className = 'icon';
+        shield.title = 'Signature verified';
+        shield.innerHTML = iconSvg('shield-check');
+        senderEl.appendChild(shield);
+      }
+      row.appendChild(senderEl);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+
+    if (msg.reply_to_id && !msg.is_deleted) {
+      const parent = this.messages.find((m) => m.id === msg.reply_to_id);
+      if (parent) {
+        const quote = document.createElement('div');
+        quote.className = 'msg-reply-quote';
+        quote.textContent = `${parent.sender_name}: ${parent.is_deleted ? 'Deleted message' : parent.decryptedText.slice(0, 80)}`;
+        bubble.appendChild(quote);
+      }
+    }
+
+    if (msg.is_deleted) {
+      const del = document.createElement('span');
+      del.className = 'msg-deleted';
+      del.textContent = 'This message was deleted';
+      bubble.appendChild(del);
+    } else {
+      if (msg.decryptedText) {
+        const textNode = document.createElement('div');
+        textNode.innerHTML = formatMessageHtml(msg.decryptedText);
+        bubble.appendChild(textNode);
+      }
+
+      if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        for (const att of msg.attachments) {
+          const attWrap = document.createElement('div');
+          attWrap.className = 'msg-attachment';
+          attWrap.textContent = 'Decrypting attachment...';
+          bubble.appendChild(attWrap);
+          this.renderEncryptedAttachment(att, attWrap);
+        }
+      }
+    }
+
+    row.appendChild(bubble);
+
+    // Reactions
+    if (Array.isArray(msg.reactions) && msg.reactions.length > 0 && !msg.is_deleted) {
+      const grouped = {};
+      for (const r of msg.reactions) {
+        if (!grouped[r.emoji]) grouped[r.emoji] = [];
+        grouped[r.emoji].push(r.participant_id);
+      }
+      const reactBar = document.createElement('div');
+      reactBar.className = 'msg-reactions';
+      for (const [emoji, pids] of Object.entries(grouped)) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `reaction-chip ${participant && pids.includes(participant.id) ? 'active' : ''}`;
+        chip.textContent = `${emoji} ${pids.length}`;
+        chip.addEventListener('click', () => this.toggleReaction(msg.id, emoji));
+        reactBar.appendChild(chip);
+      }
+      row.appendChild(reactBar);
+    }
+
+    // Footer: timestamp + edited + receipts
+    const footer = document.createElement('div');
+    footer.className = 'msg-footer';
+    const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    footer.textContent = `${time}${msg.is_edited && !msg.is_deleted ? ' · edited' : ''}${msg.disappear_at ? ' · ephemeral' : ''}${msg.is_pinned ? ' · pinned' : ''}`;
+
+    if (isOwn && !msg.is_deleted) {
+      const receipt = document.createElement('span');
+      receipt.className = 'msg-receipt';
+      const readByOthers = (msg.read_by || []).some((id) => id !== participant.id);
+      receipt.innerHTML = iconSvg(readByOthers ? 'check-check' : 'check');
+      receipt.title = readByOthers ? 'Read' : 'Delivered';
+      footer.appendChild(receipt);
+    }
+    row.appendChild(footer);
+
+    // Action bar (Reply, React, Edit, Delete)
+    if (!msg.is_deleted) {
+      const actions = document.createElement('div');
+      actions.className = 'msg-actions-bar';
+
+      const replyBtn = document.createElement('button');
+      replyBtn.type = 'button';
+      replyBtn.className = 'msg-action-btn';
+      replyBtn.textContent = 'Reply';
+      replyBtn.addEventListener('click', () => this.setReplyContext(msg));
+      actions.appendChild(replyBtn);
+
+      for (const emoji of QUICK_REACTIONS) {
+        const rBtn = document.createElement('button');
+        rBtn.type = 'button';
+        rBtn.className = 'msg-action-btn';
+        rBtn.textContent = emoji;
+        rBtn.addEventListener('click', () => this.toggleReaction(msg.id, emoji));
+        actions.appendChild(rBtn);
+      }
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'msg-action-btn';
+      pinBtn.textContent = msg.is_pinned ? 'Unpin' : 'Pin';
+      pinBtn.addEventListener('click', () => this.togglePin(msg.id, !msg.is_pinned));
+      actions.appendChild(pinBtn);
+
+      if (isOwn && msg.message_type === 'text') {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'msg-action-btn';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => this.setEditContext(msg));
+        actions.appendChild(editBtn);
+      }
+
+      if (isOwn || isOwner) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'msg-action-btn';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => this.deleteMessage(msg.id));
+        actions.appendChild(delBtn);
+      }
+
+      row.appendChild(actions);
+    }
+
+    this.listEl.appendChild(row);
+  }
+
+  async renderEncryptedAttachment(att, container) {
+    const { room, roomKey } = this.getState();
+    if (!roomKey) {
+      container.textContent = '[Encrypted file — key unavailable]';
+      return;
+    }
+    try {
+      const meta = await decryptMessage(roomKey, att.encrypted_metadata, att.metadata_iv);
+      let objectUrl = this.blobUrlCache.get(att.id);
+      if (!objectUrl) {
+        const encryptedBuf = await apiFetch(`/api/rooms/${room.id}/attachments/${att.id}`);
+        const decryptedBuf = await decryptBytes(roomKey, encryptedBuf, att.file_iv);
+        const blob = new Blob([decryptedBuf], { type: meta.mimeType || 'application/octet-stream' });
+        objectUrl = URL.createObjectURL(blob);
+        this.blobUrlCache.set(att.id, objectUrl);
+      }
+
+      container.innerHTML = '';
+      if (att.mime_category === 'image') {
+        const img = document.createElement('img');
+        img.src = objectUrl;
+        img.alt = meta.name || 'Image attachment';
+        container.appendChild(img);
+      } else if (att.mime_category === 'video') {
+        const video = document.createElement('video');
+        video.src = objectUrl;
+        video.controls = true;
+        video.playsInline = true;
+        container.appendChild(video);
+      } else if (att.mime_category === 'audio') {
+        const audio = document.createElement('audio');
+        audio.src = objectUrl;
+        audio.controls = true;
+        container.appendChild(audio);
+      } else {
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = meta.name || 'document';
+        link.className = 'msg-doc-link';
+        link.innerHTML = `${iconSvg('file')} <span>${escapeHtml(meta.name || 'Document')}</span>`;
+        container.appendChild(link);
+      }
+    } catch {
+      container.textContent = '[Failed to decrypt attachment]';
+    }
+  }
+
+  setReplyContext(msg) {
+    this.editingMessage = null;
+    this.replyTo = msg;
+    this.contextTitleEl.textContent = `Replying to ${msg.sender_name}`;
+    this.contextPreviewEl.textContent = msg.decryptedText || '[Attachment]';
+    this.contextEl.classList.remove('hidden');
+    this.inputEl.focus();
+  }
+
+  setEditContext(msg) {
+    this.replyTo = null;
+    this.editingMessage = msg;
+    this.contextTitleEl.textContent = 'Editing message';
+    this.contextPreviewEl.textContent = msg.decryptedText;
+    this.contextEl.classList.remove('hidden');
+    this.inputEl.value = msg.decryptedText;
+    this.autoResizeInput();
+    this.sendBtn.disabled = false;
+    this.inputEl.focus();
+  }
+
+  clearContext() {
+    this.replyTo = null;
+    this.editingMessage = null;
+    this.contextEl.classList.add('hidden');
+  }
+
+  async handleSendText() {
+    const text = this.inputEl.value.trim();
+    if (!text) return;
+
+    const { room, roomKey, deviceKeys } = this.getState();
+    if (!room || !roomKey) {
+      showToast('Encryption key not ready yet.');
+      return;
+    }
+
+    this.inputEl.value = '';
+    this.autoResizeInput();
+    this.sendBtn.disabled = true;
+    this.stopTypingNow();
+
+    try {
+      const { ciphertext, iv, signature } = await encryptMessage(
+        roomKey,
+        { text, ts: Date.now() },
+        deviceKeys.ecdsaPair.privateKey
+      );
+
+      if (this.editingMessage) {
+        const msgId = this.editingMessage.id;
+        this.clearContext();
+        await emitWithAck('message:edit', {
+          roomId: room.id,
+          messageId: msgId,
+          ciphertext,
+          iv,
+          signature,
+        });
+      } else {
+        const replyToId = this.replyTo?.id || null;
+        this.clearContext();
+        const clientMsgId = crypto.randomUUID();
+        await emitWithAck('message:send', {
+          roomId: room.id,
+          clientMsgId,
+          messageType: 'text',
+          ciphertext,
+          iv,
+          signature,
+          replyToId,
+          disappearAfterSeconds: this.disappearAfterSeconds || null,
+        });
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to send message.');
+    }
+  }
+
+  async handleFileUpload(file, forcedCategory = null) {
+    const { room, roomKey, deviceKeys } = this.getState();
+    if (!room || !roomKey) return showToast('Encryption key not ready.');
+
+    if (file.size > 15 * 1024 * 1024) {
+      return showToast('File exceeds 15 MB limit.');
+    }
+
+    showToast('Encrypting and uploading...');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const { encryptedBlob, iv: fileIv } = await encryptBytes(roomKey, arrayBuffer);
+      const { ciphertext: encryptedMetadata, iv: metadataIv } = await encryptMessage(
+        roomKey,
+        { name: file.name, mimeType: file.type, size: file.size },
+        deviceKeys.ecdsaPair.privateKey
+      );
+
+      let mimeCategory = forcedCategory || 'document';
+      if (!forcedCategory) {
+        if (file.type.startsWith('image/')) mimeCategory = 'image';
+        else if (file.type.startsWith('video/')) mimeCategory = 'video';
+        else if (file.type.startsWith('audio/')) mimeCategory = 'audio';
+      }
+
+      const form = new FormData();
+      form.append('file', encryptedBlob, 'encrypted.bin');
+      form.append('encryptedMetadata', encryptedMetadata);
+      form.append('metadataIv', metadataIv);
+      form.append('fileIv', fileIv);
+      form.append('mimeCategory', mimeCategory);
+
+      const { attachment } = await apiFetch(`/api/rooms/${room.id}/attachments`, {
+        method: 'POST',
+        body: form,
+      }, 60000);
+
+      const label = mimeCategory === 'audio' ? 'Voice message' : '';
+      const { ciphertext, iv, signature } = await encryptMessage(
+        roomKey,
+        { text: label, ts: Date.now() },
+        deviceKeys.ecdsaPair.privateKey
+      );
+
+      await emitWithAck('message:send', {
+        roomId: room.id,
+        clientMsgId: crypto.randomUUID(),
+        messageType: mimeCategory === 'audio' ? 'voice' : 'file',
+        ciphertext,
+        iv,
+        signature,
+        attachmentIds: [attachment.id],
+      });
+    } catch (err) {
+      showToast(err.message || 'Upload failed.');
+    }
+  }
+
+  async startVoiceRecording() {
+    if (this.isRecording) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.recordedChunks = [];
+      this.mediaRecorder = new MediaRecorder(stream);
+      this.mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) this.recordedChunks.push(e.data);
+      };
+      this.mediaRecorder.start();
+      this.isRecording = true;
+      this.recordSeconds = 0;
+      this.voiceTimerEl.textContent = '0:00';
+      this.inputEl.classList.add('hidden');
+      this.voiceBar.classList.remove('hidden');
+
+      this.recordInterval = setInterval(() => {
+        this.recordSeconds++;
+        const m = Math.floor(this.recordSeconds / 60);
+        const s = String(this.recordSeconds % 60).padStart(2, '0');
+        this.voiceTimerEl.textContent = `${m}:${s}`;
+      }, 1000);
+    } catch {
+      showToast('Microphone permission denied or unavailable.');
+    }
+  }
+
+  stopVoiceRecording(send) {
+    if (!this.isRecording || !this.mediaRecorder) return;
+    clearInterval(this.recordInterval);
+    this.isRecording = false;
+    this.voiceBar.classList.add('hidden');
+    this.inputEl.classList.remove('hidden');
+
+    const recorder = this.mediaRecorder;
+    recorder.onstop = async () => {
+      recorder.stream.getTracks().forEach((t) => t.stop());
+      if (send && this.recordedChunks.length > 0) {
+        const mimeType = recorder.mimeType || 'audio/webm';
+        const blob = new Blob(this.recordedChunks, { type: mimeType });
+        const file = new File([blob], `voice-${Date.now()}.webm`, { type: mimeType });
+        await this.handleFileUpload(file, 'audio');
+      }
+      this.recordedChunks = [];
+    };
+    recorder.stop();
+  }
+
+  async toggleReaction(messageId, emoji) {
+    const { room } = this.getState();
+    if (!room) return;
+    try {
+      await emitWithAck('reaction:toggle', { roomId: room.id, messageId, emoji });
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  async deleteMessage(messageId) {
+    const { room } = this.getState();
+    if (!room) return;
+    try {
+      await emitWithAck('message:delete', { roomId: room.id, messageId });
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  notifyTyping() {
+    const { room } = this.getState();
+    const socket = getSocket();
+    if (!room || !socket?.connected) return;
+
+    if (!this.typingDebounce) {
+      socket.emit('typing:start', { roomId: room.id });
+    } else {
+      clearTimeout(this.typingDebounce);
+    }
+    this.typingDebounce = setTimeout(() => {
+      this.stopTypingNow();
+    }, 2200);
+  }
+
+  stopTypingNow() {
+    if (this.typingDebounce) {
+      clearTimeout(this.typingDebounce);
+      this.typingDebounce = null;
+    }
+    const { room } = this.getState();
+    const socket = getSocket();
+    if (room && socket?.connected) {
+      socket.emit('typing:stop', { roomId: room.id });
+    }
+  }
+
+  handleTypingEvent({ participantId, isTyping }) {
+    if (this.typingPeers.has(participantId)) {
+      clearTimeout(this.typingPeers.get(participantId));
+      this.typingPeers.delete(participantId);
+    }
+    if (isTyping) {
+      const timer = setTimeout(() => {
+        this.typingPeers.delete(participantId);
+        this.updateTypingUi();
+      }, 3500);
+      this.typingPeers.set(participantId, timer);
+    }
+    this.updateTypingUi();
+  }
+
+  updateTypingUi() {
+    const { participants } = this.getState();
+    const names = Array.from(this.typingPeers.keys())
+      .map((id) => participants.find((p) => p.id === id)?.display_name)
+      .filter(Boolean);
+
+    if (names.length === 0) {
+      this.typingEl.classList.add('hidden');
+      this.typingEl.textContent = '';
+    } else {
+      this.typingEl.classList.remove('hidden');
+      this.typingEl.textContent =
+        names.length === 1 ? `${names[0]} is typing...` : `${names.join(', ')} are typing...`;
+    }
+  }
+
+  markVisibleAsRead() {
+    const { room, participant } = this.getState();
+    const socket = getSocket();
+    if (!room || !participant || !socket?.connected) return;
+    const unreadIds = this.messages
+      .filter((m) => m.sender_participant_id !== participant.id && !(m.read_by || []).includes(participant.id))
+      .map((m) => m.id);
+    if (unreadIds.length > 0) {
+      socket.emit('message:receipt', { roomId: room.id, messageIds: unreadIds, type: 'read' });
+    }
+  }
+
+  applyReceiptUpdate({ participantId, type, messageIds }) {
+    const field = type === 'delivered' ? 'delivered_to' : 'read_by';
+    for (const id of messageIds) {
+      const msg = this.messages.find((m) => m.id === id);
+      if (msg) {
+        const arr = Array.isArray(msg[field]) ? msg[field] : [];
+        if (!arr.includes(participantId)) arr.push(participantId);
+        msg[field] = arr;
+        this.renderSingleMessage(msg);
+      }
+    }
+  }
+
+  async applyMessageUpdated(updatedRaw) {
+    const idx = this.messages.findIndex((m) => m.id === updatedRaw.id);
+    if (idx === -1) return;
+    const { roomKey } = this.getState();
+    let text = '';
+    if (roomKey && updatedRaw.ciphertext && updatedRaw.iv) {
+      const dec = await decryptMessage(roomKey, updatedRaw.ciphertext, updatedRaw.iv).catch(() => null);
+      text = dec?.text ?? '';
+    }
+    this.messages[idx] = { ...this.messages[idx], ...updatedRaw, decryptedText: text };
+    this.renderSingleMessage(this.messages[idx]);
+  }
+
+  applyMessageDeleted(messageId) {
+    const idx = this.messages.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+    this.messages[idx] = { ...this.messages[idx], is_deleted: true, decryptedText: '' };
+    this.renderSingleMessage(this.messages[idx]);
+  }
+
+  applyReactionsUpdated(messageId, reactions) {
+    const idx = this.messages.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+    this.messages[idx].reactions = reactions;
+    this.renderSingleMessage(this.messages[idx]);
+  }
+
+  async togglePin(messageId, pinned) {
+    const { room } = this.getState();
+    if (!room) return;
+    try {
+      await emitWithAck('message:pin', { roomId: room.id, messageId, pinned });
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  applyMessagePinned(messageId, isPinned) {
+    const idx = this.messages.findIndex((m) => m.id === messageId);
+    if (idx !== -1) {
+      this.messages[idx].is_pinned = isPinned;
+      this.renderSingleMessage(this.messages[idx]);
+    }
+    this.updatePinnedBar();
+  }
+
+  updatePinnedBar() {
+    const pinned = [...this.messages].reverse().find((m) => m.is_pinned && !m.is_deleted);
+    if (!pinned) {
+      this.pinnedBar.classList.add('hidden');
+      return;
+    }
+    this.pinnedBarText.textContent = `${pinned.sender_name}: ${pinned.decryptedText || '[Attachment]'}`;
+    this.pinnedBar.classList.remove('hidden');
+  }
+
+  exportTranscript(roomName) {
+    const lines = this.messages.map((m) => {
+      const ts = new Date(m.created_at).toISOString();
+      const body = m.is_deleted ? '[Deleted]' : (m.decryptedText || '[Attachment]');
+      return `[${ts}] ${m.sender_name}: ${body}`;
+    });
+    const content = `QuietRoom Transcript — ${roomName}\nExported: ${new Date().toISOString()}\n\n${lines.join('\n')}`;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `quietroom-${roomName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+}

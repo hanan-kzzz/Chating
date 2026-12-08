@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#111113" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="QuietRoom" />
+  <meta name="description" content="Private conversations. Your space. End-to-end encrypted real-time chat and WebRTC calls." />
+  <title>QuietRoom — Private conversations. Your space.</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <!-- Global Offline / Connection Banner -->
+    <div id="connection-banner" class="connection-banner hidden" role="status" aria-live="polite">
+      <span class="conn-dot"></span>
+      <span id="connection-banner-text">Connecting...</span>
+    </div>
+
+    <!-- VIEW: HOME -->
+    <main id="view-home" class="view view-home active" aria-label="Home">
+      <header class="home-topbar">
+        <button id="btn-home-install" class="btn btn-ghost btn-sm hidden" type="button" aria-label="Install QuietRoom">
+          <span class="icon" data-icon="download"></span>
+          <span>Install App</span>
+        </button>
+        <div class="spacer"></div>
+        <button id="btn-home-settings" class="btn btn-ghost btn-icon" type="button" aria-label="Settings" title="Settings">
+          <span class="icon" data-icon="settings"></span>
+        </button>
+      </header>
+
+      <section class="home-center">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="/icons/icon.svg" alt="" width="56" height="56" />
+        </div>
+        <h1 class="brand-title">QuietRoom</h1>
+        <p class="brand-subtitle">Private conversations. Your space.</p>
+
+        <div class="home-actions">
+          <button id="btn-go-create" class="btn btn-primary btn-lg" type="button">
+            <span class="icon" data-icon="plus"></span>
+            <span>Create Room</span>
+          </button>
+          <button id="btn-go-join" class="btn btn-secondary btn-lg" type="button">
+            <span class="icon" data-icon="log-in"></span>
+            <span>Join Room</span>
+          </button>
+        </div>
+
+        <div id="home-recent-rooms" class="recent-rooms hidden">
+          <div class="recent-rooms-header">Active Rooms</div>
+          <div id="home-recent-list" class="recent-rooms-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- VIEW: CREATE ROOM -->
+    <main id="view-create" class="view view-form" aria-label="Create Room">
+      <header class="form-topbar">
+        <button class="btn btn-ghost btn-icon btn-back-home" type="button" aria-label="Back to home">
+          <span class="icon" data-icon="arrow-left"></span>
+        </button>
+        <h2>Create Room</h2>
+      </header>
+
+      <section class="form-container">
+        <form id="form-create-room" novalidate>
+          <div class="field">
+            <label for="create-room-name">Room name</label>
+            <input id="create-room-name" type="text" maxlength="80" placeholder="e.g. Design Sync" required autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="create-display-name">Your display name</label>
+            <input id="create-display-name" type="text" maxlength="40" placeholder="e.g. Alex" required autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="create-passcode">Room passcode</label>
+            <div class="input-with-action">
+              <input id="create-passcode" type="password" minlength="4" maxlength="128" placeholder="At least 4 characters" required autocomplete="new-password" />
+              <button type="button" class="btn btn-ghost btn-icon toggle-pw" data-target="create-passcode" aria-label="Show passcode">
+                <span class="icon" data-icon="eye"></span>
+              </button>
+            </div>
+            <span class="field-hint">Used for access and local end-to-end key derivation. Never stored in plaintext.</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="create-max-participants">Max participants</label>
+              <input id="create-max-participants" type="number" min="2" max="100" value="20" required />
+            </div>
+
+            <div class="field">
+              <label>Room type</label>
+              <div class="custom-select" id="select-room-type" data-value="temporary">
+                <button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="custom-select-label">Temporary</span>
+                  <span class="icon" data-icon="chevron-down"></span>
+                </button>
+                <ul class="custom-select-menu hidden" role="listbox">
+                  <li role="option" data-value="temporary" aria-selected="true">Temporary</li>
+                  <li role="option" data-value="permanent" aria-selected="false">Permanent</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div id="create-expiry-group" class="field">
+            <label>Room expiry</label>
+            <div class="custom-select" id="select-room-expiry" data-value="60">
+              <button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="custom-select-label">1 hour</span>
+                <span class="icon" data-icon="chevron-down"></span>
+              </button>
+              <ul class="custom-select-menu hidden" role="listbox">
+                <li role="option" data-value="60" aria-selected="true">1 hour</li>
+                <li role="option" data-value="360" aria-selected="false">6 hours</li>
+                <li role="option" data-value="1440" aria-selected="false">24 hours</li>
+                <li role="option" data-value="4320" aria-selected="false">72 hours</li>
+                <li role="option" data-value="custom" aria-selected="false">Custom duration</li>
+              </ul>
+            </div>
+          </div>
+
+          <div id="create-custom-duration-group" class="field hidden">
+            <label for="create-custom-minutes">Custom duration (minutes)</label>
+            <input id="create-custom-minutes" type="number" min="1" max="43200" value="120" />
+          </div>
+
+          <div id="create-error" class="form-error hidden" role="alert"></div>
+
+          <button id="btn-submit-create" class="btn btn-primary btn-block" type="submit">
+            <span class="btn-spinner hidden" aria-hidden="true"></span>
+            <span class="btn-label">Create Room</span>
+          </button>
+        </form>
+
+        <!-- Post-Creation Share Panel -->
+        <div id="create-success-panel" class="success-panel hidden">
+          <div class="success-icon">
+            <span class="icon" data-icon="check-circle"></span>
+          </div>
+          <h3>Room Created</h3>
+          <p class="muted-text">Share the Room ID or invitation link with participants along with the passcode.</p>
+
+          <div class="copy-row">
+            <span class="copy-label">Room ID</span>
+            <code id="created-room-code" class="copy-value"></code>
+            <button id="btn-copy-room-code" class="btn btn-ghost btn-sm" type="button" aria-label="Copy Room ID">
+              <span class="icon" data-icon="copy"></span>
+            </button>
+          </div>
+
+          <div class="copy-row">
+            <span class="copy-label">Invite Link</span>
+            <code id="created-invite-link" class="copy-value truncate"></code>
+            <button id="btn-copy-invite-link" class="btn btn-ghost btn-sm" type="button" aria-label="Copy invite link">
+              <span class="icon" data-icon="copy"></span>
+            </button>
+          </div>
+
+          <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
+            <span>Enter Room</span>
+            <span class="icon" data-icon="arrow-right"></span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- VIEW: JOIN ROOM -->
+    <main id="view-join" class="view view-form" aria-label="Join Room">
+      <header class="form-topbar">
+        <button class="btn btn-ghost btn-icon btn-back-home" type="button" aria-label="Back to home">
+          <span class="icon" data-icon="arrow-left"></span>
+        </button>
+        <h2>Join Room</h2>
+      </header>
+
+      <section class="form-container">
+        <form id="form-join-room" novalidate>
+          <div class="field">
+            <label for="join-room-input">Room ID or Invitation Link</label>
+            <input id="join-room-input" type="text" placeholder="e.g. ABCD-1234 or paste invite link" required autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="join-display-name">Your display name</label>
+            <input id="join-display-name" type="text" maxlength="40" placeholder="e.g. Jordan" required autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="join-passcode">Room passcode</label>
+            <div class="input-with-action">
+              <input id="join-passcode" type="password" placeholder="Enter room passcode" required autocomplete="current-password" />
+              <button type="button" class="btn btn-ghost btn-icon toggle-pw" data-target="join-passcode" aria-label="Show passcode">
+                <span class="icon" data-icon="eye"></span>
+              </button>
+            </div>
+          </div>
+
+          <div id="join-error" class="form-error hidden" role="alert"></div>
+
+          <button id="btn-submit-join" class="btn btn-primary btn-block" type="submit">
+            <span class="btn-spinner hidden" aria-hidden="true"></span>
+            <span class="btn-label">Join Room</span>
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <!-- VIEW: WORKSPACE / CHAT -->
+    <main id="view-chat" class="view view-chat" aria-label="Chat Workspace">
+      <!-- Left Sidebar (Desktop) / Drawer (Mobile) -->
+      <aside id="sidebar-rooms" class="sidebar-rooms" aria-label="Rooms">
+        <div class="sidebar-header">
+          <button id="btn-sidebar-home" class="brand-inline" type="button" title="Home">
+            <img src="/icons/icon.svg" alt="" width="24" height="24" />
+            <span>QuietRoom</span>
+          </button>
+          <div class="sidebar-header-actions">
+            <button id="btn-sidebar-new" class="btn btn-ghost btn-icon" type="button" title="Create Room" aria-label="Create Room">
+              <span class="icon" data-icon="plus"></span>
+            </button>
+            <button id="btn-sidebar-join" class="btn btn-ghost btn-icon" type="button" title="Join Room" aria-label="Join Room">
+              <span class="icon" data-icon="log-in"></span>
+            </button>
+          </div>
+        </div>
+
+        <div id="sidebar-room-list" class="sidebar-room-list"></div>
+
+        <div class="sidebar-footer">
+          <button id="btn-chat-settings" class="btn btn-ghost btn-sm btn-block-left" type="button">
+            <span class="icon" data-icon="settings"></span>
+            <span>Settings</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Conversation Area -->
+      <section class="chat-main">
+        <header class="chat-header">
+          <button id="btn-mobile-rooms" class="btn btn-ghost btn-icon mobile-only" type="button" aria-label="Rooms">
+            <span class="icon" data-icon="menu"></span>
+          </button>
+
+          <div class="chat-header-info">
+            <div class="chat-title-row">
+              <h2 id="chat-room-name">Room</h2>
+              <span id="chat-lock-badge" class="badge hidden" title="Room Locked">
+                <span class="icon" data-icon="lock"></span>
+              </span>
+              <span class="badge badge-e2ee" title="End-to-End Encrypted">
+                <span class="icon" data-icon="shield-check"></span>
+                <span>E2EE</span>
+              </span>
+            </div>
+            <div id="chat-room-meta" class="chat-room-meta">Connecting...</div>
+          </div>
+
+          <div class="chat-header-actions">
+            <button id="btn-toggle-search" class="btn btn-ghost btn-icon" type="button" aria-label="Search messages" title="Search messages">
+              <span class="icon" data-icon="search"></span>
+            </button>
+            <button id="btn-start-audio-call" class="btn btn-ghost btn-icon" type="button" aria-label="Voice call" title="Voice call">
+              <span class="icon" data-icon="phone"></span>
+            </button>
+            <button id="btn-start-video-call" class="btn btn-ghost btn-icon" type="button" aria-label="Video call" title="Video call">
+              <span class="icon" data-icon="video"></span>
+            </button>
+            <button id="btn-toggle-info" class="btn btn-ghost btn-icon" type="button" aria-label="Room info" title="Room & participants">
+              <span class="icon" data-icon="users"></span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Message Search Bar -->
+        <div id="search-bar" class="search-bar hidden">
+          <span class="icon" data-icon="search"></span>
+          <input id="input-search-messages" type="search" placeholder="Search decrypted messages..." autocomplete="off" />
+          <span id="search-count" class="search-count"></span>
+          <button id="btn-close-search" class="btn btn-ghost btn-icon" type="button" aria-label="Close search">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+
+        <!-- Active Call Banner (when a call is ongoing and user hasn't joined) -->
+        <div id="active-call-banner" class="active-call-banner hidden">
+          <div class="active-call-banner-text">
+            <span class="icon" data-icon="phone-call"></span>
+            <span id="active-call-banner-label">Call in progress</span>
+          </div>
+          <button id="btn-join-ongoing-call" class="btn btn-primary btn-sm" type="button">Join Call</button>
+        </div>
+
+        <!-- Pinned Message Bar -->
+        <div id="pinned-bar" class="pinned-bar hidden">
+          <button id="btn-jump-pinned" class="pinned-bar-main" type="button">
+            <span class="icon" data-icon="pin"></span>
+            <span id="pinned-bar-text" class="truncate"></span>
+          </button>
+          <button id="btn-unpin-bar" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Unpin message" title="Unpin">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+
+        <!-- Message List -->
+        <div id="message-list" class="message-list" role="log" aria-live="polite">
+          <!-- Skeleton Loading -->
+          <div id="message-skeleton" class="skeleton-list hidden">
+            <div class="skeleton-row"><div class="skeleton-bubble short"></div></div>
+            <div class="skeleton-row own"><div class="skeleton-bubble medium"></div></div>
+            <div class="skeleton-row"><div class="skeleton-bubble long"></div></div>
+          </div>
+        </div>
+
+        <!-- Unread Jump Pill -->
+        <button id="btn-unread-jump" class="unread-jump hidden" type="button">
+          <span class="icon" data-icon="chevron-down"></span>
+          <span id="unread-jump-count">New messages</span>
+        </button>
+
+        <!-- Typing Indicator -->
+        <div id="typing-indicator" class="typing-indicator hidden"></div>
+
+        <!-- Reply / Edit Context Bar -->
+        <div id="composer-context" class="composer-context hidden">
+          <div class="composer-context-body">
+            <strong id="composer-context-title">Replying</strong>
+            <span id="composer-context-preview" class="truncate"></span>
+          </div>
+          <button id="btn-cancel-context" class="btn btn-ghost btn-icon" type="button" aria-label="Cancel">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+
+        <!-- Message Input -->
+        <footer class="composer">
+          <input id="file-input" type="file" class="hidden" accept="image/*,video/*,audio/*,.pdf,.txt,.doc,.docx,.zip" />
+          <button id="btn-attach-file" class="btn btn-ghost btn-icon" type="button" aria-label="Attach file" title="Attach file">
+            <span class="icon" data-icon="paperclip"></span>
+          </button>
+
+          <button id="btn-record-voice" class="btn btn-ghost btn-icon" type="button" aria-label="Record voice message" title="Voice message">
+            <span class="icon" data-icon="mic"></span>
+          </button>
+
+          <div class="composer-popover-anchor">
+            <button id="btn-disappear-timer" class="btn btn-ghost btn-icon" type="button" aria-label="Disappearing message timer" title="Disappearing timer: Off">
+              <span class="icon" data-icon="clock"></span>
+            </button>
+            <div id="disappear-menu" class="popover-menu hidden" role="menu">
+              <div class="popover-title">Disappearing Timer</div>
+              <button type="button" class="popover-item active" data-seconds="0">Off</button>
+              <button type="button" class="popover-item" data-seconds="30">30 seconds</button>
+              <button type="button" class="popover-item" data-seconds="300">5 minutes</button>
+              <button type="button" class="popover-item" data-seconds="3600">1 hour</button>
+            </div>
+          </div>
+
+          <div class="composer-popover-anchor">
+            <button id="btn-emoji-picker" class="btn btn-ghost btn-icon" type="button" aria-label="Insert emoji" title="Emoji">
+              <span class="icon" data-icon="smile"></span>
+            </button>
+            <div id="emoji-picker-popover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker"></div>
+          </div>
+
+          <div class="composer-input-wrap">
+            <textarea id="message-input" rows="1" placeholder="Message (end-to-end encrypted)" aria-label="Message input"></textarea>
+            <div id="voice-recording-bar" class="voice-recording-bar hidden">
+              <span class="rec-dot"></span>
+              <span id="voice-rec-timer">0:00</span>
+              <button id="btn-cancel-voice" class="btn btn-ghost btn-sm" type="button">Cancel</button>
+              <button id="btn-send-voice" class="btn btn-primary btn-sm" type="button">Send</button>
+            </div>
+          </div>
+
+          <button id="btn-send-message" class="btn btn-primary btn-icon" type="button" aria-label="Send message" disabled>
+            <span class="icon" data-icon="send"></span>
+          </button>
+        </footer>
+      </section>
+
+      <!-- Right Info Panel (Optional / Collapsible) -->
+      <aside id="info-panel" class="info-panel hidden" aria-label="Room Information">
+        <div class="info-panel-header">
+          <h3>Room Info</h3>
+          <button id="btn-close-info" class="btn btn-ghost btn-icon" type="button" aria-label="Close panel">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+
+        <div class="info-panel-body">
+          <div class="info-section">
+            <div class="info-label">Room ID</div>
+            <div class="info-copy-line">
+              <code id="info-room-code"></code>
+              <div>
+                <button id="btn-info-copy-code" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy Room ID" title="Copy Room ID">
+                  <span class="icon" data-icon="copy"></span>
+                </button>
+                <button id="btn-info-share-invite" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Share Room" title="Share Room">
+                  <span class="icon" data-icon="share-2"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="info-section">
+            <div class="info-label">Encryption & Identity</div>
+            <div class="info-kv"><span>Protocol</span><span>AES-GCM-256 + ECDH P-256</span></div>
+            <div class="info-kv"><span>Your Fingerprint</span><code id="info-my-fingerprint" class="fp-code"></code></div>
+          </div>
+
+          <div class="info-section">
+            <div class="info-label">Participants (<span id="info-participant-count">0</span>)</div>
+            <ul id="info-participant-list" class="participant-list"></ul>
+          </div>
+
+          <!-- Owner Controls -->
+          <div id="owner-controls" class="info-section hidden">
+            <div class="info-label">Room Management</div>
+            <div class="owner-actions-grid">
+              <button id="btn-owner-rename" class="btn btn-secondary btn-sm" type="button">Rename Room</button>
+              <button id="btn-owner-passcode" class="btn btn-secondary btn-sm" type="button">Change Passcode</button>
+              <button id="btn-owner-lock" class="btn btn-secondary btn-sm" type="button">Lock Room</button>
+              <button id="btn-owner-invites" class="btn btn-secondary btn-sm" type="button">Manage Invites</button>
+              <button id="btn-owner-expiry" class="btn btn-secondary btn-sm" type="button">Change Expiry</button>
+              <button id="btn-owner-permanent" class="btn btn-secondary btn-sm hidden" type="button">Make Permanent</button>
+              <button id="btn-owner-delete" class="btn btn-danger btn-sm" type="button">Delete Room</button>
+            </div>
+          </div>
+
+          <div class="info-section">
+            <button id="btn-export-chat" class="btn btn-ghost btn-sm btn-block-left" type="button">
+              <span class="icon" data-icon="file-down"></span>
+              <span>Export Decrypted Chat</span>
+            </button>
+            <button id="btn-leave-room-view" class="btn btn-ghost btn-sm btn-block-left" type="button">
+              <span class="icon" data-icon="log-out"></span>
+              <span>Leave Workspace</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- INCOMING CALL MODAL -->
+    <div id="incoming-call-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="incoming-call-title">
+      <div class="modal-dialog call-ring-dialog">
+        <div class="call-ring-icon">
+          <span class="icon" data-icon="phone-call"></span>
+        </div>
+        <h3 id="incoming-call-title">Incoming Call</h3>
+        <p id="incoming-call-subtitle" class="muted-text"></p>
+        <div class="modal-actions">
+          <button id="btn-decline-call" class="btn btn-danger" type="button">
+            <span class="icon" data-icon="phone-off"></span>
+            <span>Decline</span>
+          </button>
+          <button id="btn-accept-call" class="btn btn-primary" type="button">
+            <span class="icon" data-icon="phone"></span>
+            <span>Accept</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTIVE CALL OVERLAY -->
+    <div id="call-overlay" class="call-overlay hidden" role="dialog" aria-label="Active Call">
+      <header class="call-header">
+        <div class="call-status">
+          <span class="icon" data-icon="lock"></span>
+          <span id="call-room-label">Call</span>
+          <span id="call-duration" class="call-duration">00:00</span>
+        </div>
+        <span id="call-encryption-note" class="call-enc-note">DTLS-SRTP Peer Encrypted</span>
+      </header>
+
+      <div id="call-grid" class="call-grid"></div>
+
+      <footer class="call-controls">
+        <button id="btn-call-mute" class="btn btn-secondary btn-icon-lg" type="button" aria-label="Toggle microphone" title="Mute / Unmute">
+          <span class="icon" data-icon="mic"></span>
+        </button>
+        <button id="btn-call-camera" class="btn btn-secondary btn-icon-lg" type="button" aria-label="Toggle camera" title="Camera On / Off">
+          <span class="icon" data-icon="video"></span>
+        </button>
+        <button id="btn-call-switch-camera" class="btn btn-secondary btn-icon-lg hidden" type="button" aria-label="Switch camera" title="Switch Front/Rear Camera">
+          <span class="icon" data-icon="refresh-cw"></span>
+        </button>
+        <button id="btn-call-screenshare" class="btn btn-secondary btn-icon-lg" type="button" aria-label="Share screen" title="Share Screen">
+          <span class="icon" data-icon="monitor"></span>
+        </button>
+        <button id="btn-call-end" class="btn btn-danger btn-icon-lg" type="button" aria-label="End call" title="End Call">
+          <span class="icon" data-icon="phone-off"></span>
+        </button>
+      </footer>
+    </div>
+
+    <!-- GENERIC MODAL / BOTTOM SHEET -->
+    <div id="app-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h3 id="app-modal-title">Modal</h3>
+          <button id="btn-close-modal" class="btn btn-ghost btn-icon" type="button" aria-label="Close">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+        <div id="app-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
