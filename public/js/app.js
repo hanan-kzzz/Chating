@@ -67,25 +67,42 @@ function initPwa() {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   const installBtn = document.getElementById('btn-home-install');
+  const installCard = document.getElementById('install-prompt-card');
+  const dismissed = localStorage.getItem('quietroom_install_dismissed') === 'true';
+
+  const showInstallUi = () => {
+    installBtn.classList.remove('hidden');
+    if (!dismissed && !isStandalonePwa()) {
+      installCard?.classList.remove('hidden');
+    }
+  };
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     state.deferredInstallPrompt = e;
-    installBtn.classList.remove('hidden');
+    showInstallUi();
   });
 
   window.addEventListener('appinstalled', () => {
     state.deferredInstallPrompt = null;
     installBtn.classList.add('hidden');
+    installCard?.classList.add('hidden');
     showToast('QuietRoom installed.');
   });
 
   if (isIosSafari()) {
-    installBtn.classList.remove('hidden');
+    showInstallUi();
   }
 
   installBtn.addEventListener('click', async () => {
     await triggerPwaInstall();
+  });
+  document.getElementById('btn-accept-install-card')?.addEventListener('click', async () => {
+    await triggerPwaInstall();
+  });
+  document.getElementById('btn-dismiss-install-card')?.addEventListener('click', () => {
+    localStorage.setItem('quietroom_install_dismissed', 'true');
+    installCard?.classList.add('hidden');
   });
 }
 

@@ -77,6 +77,24 @@
           <div class="recent-rooms-header">Active Rooms</div>
           <div id="home-recent-list" class="recent-rooms-list"></div>
         </div>
+
+        <!-- Custom PWA Install Card (shown when installable & not dismissed) -->
+        <div id="install-prompt-card" class="install-card hidden" role="region" aria-label="Install QuietRoom">
+          <div class="install-card-head">
+            <img src="/icons/icon.svg" alt="" width="36" height="36" class="install-card-icon" />
+            <div class="install-card-text">
+              <strong>Install QuietRoom</strong>
+              <span>Run in a dedicated window with offline shell & quick launch.</span>
+            </div>
+          </div>
+          <div class="install-card-actions">
+            <button id="btn-dismiss-install-card" class="btn btn-ghost btn-sm" type="button">Not now</button>
+            <button id="btn-accept-install-card" class="btn btn-primary btn-sm" type="button">
+              <span class="icon" data-icon="download"></span>
+              <span>Install</span>
+            </button>
+          </div>
+        </div>
       </section>
     </main>
 
