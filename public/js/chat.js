@@ -173,6 +173,30 @@ export class ChatController {
     document.addEventListener('click', () => {
       this.disappearMenu.classList.add('hidden');
       this.emojiPopover.classList.add('hidden');
+      this.mobileMoreMenu?.classList.add('hidden');
+    });
+
+    // Mobile "+" composer menu
+    this.mobileMoreBtn = document.getElementById('btn-mobile-more');
+    this.mobileMoreMenu = document.getElementById('mobile-more-menu');
+    this.mobileMoreBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.disappearMenu.classList.add('hidden');
+      this.emojiPopover.classList.add('hidden');
+      this.mobileMoreMenu.classList.toggle('hidden');
+    });
+    document.getElementById('m-more-attach')?.addEventListener('click', () => {
+      this.mobileMoreMenu.classList.add('hidden');
+      this.fileInput.click();
+    });
+    document.getElementById('m-more-voice')?.addEventListener('click', () => {
+      this.mobileMoreMenu.classList.add('hidden');
+      this.startVoiceRecording();
+    });
+    document.getElementById('m-more-timer')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.mobileMoreMenu.classList.add('hidden');
+      this.disappearMenu.classList.toggle('hidden');
     });
 
     // Pinned bar controls
@@ -385,6 +409,11 @@ export class ChatController {
 
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
+    bubble.addEventListener('click', () => {
+      const wasOpen = row.classList.contains('actions-open');
+      this.listEl.querySelectorAll('.msg-row.actions-open').forEach((r) => r.classList.remove('actions-open'));
+      if (!wasOpen) row.classList.add('actions-open');
+    });
 
     if (msg.reply_to_id && !msg.is_deleted) {
       const parent = this.messages.find((m) => m.id === msg.reply_to_id);

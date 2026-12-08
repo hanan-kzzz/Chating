@@ -997,8 +997,15 @@ async function bootstrap() {
   document.getElementById('btn-close-info').addEventListener('click', () => {
     document.getElementById('info-panel').classList.add('hidden');
   });
-  document.getElementById('btn-mobile-rooms').addEventListener('click', () => {
+  document.getElementById('btn-mobile-rooms').addEventListener('click', (e) => {
+    e.stopPropagation();
     document.getElementById('sidebar-rooms').classList.toggle('open');
+  });
+  document.addEventListener('click', (e) => {
+    const sidebar = document.getElementById('sidebar-rooms');
+    if (sidebar.classList.contains('open') && !sidebar.contains(e.target)) {
+      sidebar.classList.remove('open');
+    }
   });
   document.getElementById('btn-info-copy-code').addEventListener('click', () => {
     if (state.room) {
