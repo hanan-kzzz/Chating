@@ -1,5 +1,6 @@
 /* QuietRoom Design System — Minimal Black, White & Muted Accent, No Gradients */
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --bg-subtle: #f5f5f7;
   --bg-elevated: #ffffff;
@@ -26,6 +27,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0c0c0e;
   --bg-subtle: #16161a;
   --bg-elevated: #18181c;
@@ -48,6 +50,23 @@
 
 *, *::before, *::after {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 138, 0.3) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(128, 128, 138, 0.28);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(128, 128, 138, 0.5);
 }
 
 html, body {
