@@ -423,10 +423,13 @@ function renderRoomHeader() {
   document.getElementById('chat-room-name').textContent = state.room.name;
   document.getElementById('chat-lock-badge').classList.toggle('hidden', !state.room.isLocked);
   const onlineCount = state.participants.filter((p) => p.is_online).length;
+  const isMobile = window.innerWidth <= 768;
   const expiryText = state.room.roomType === 'permanent'
     ? 'Permanent'
     : `Expires ${new Date(state.room.expiresAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
-  document.getElementById('chat-room-meta').textContent = `${onlineCount} online · ${state.participants.length} joined · ${expiryText}`;
+  document.getElementById('chat-room-meta').textContent = isMobile
+    ? `${onlineCount} online · ${state.participants.length} joined`
+    : `${onlineCount} online · ${state.participants.length} joined · ${expiryText}`;
 }
 
 function renderInfoPanel() {
@@ -993,6 +996,31 @@ async function bootstrap() {
   document.getElementById('btn-close-modal').addEventListener('click', closeModal);
   document.getElementById('btn-toggle-info').addEventListener('click', () => {
     document.getElementById('info-panel').classList.toggle('hidden');
+  });
+  const headerMoreBtn = document.getElementById('btn-header-more');
+  const headerMoreMenu = document.getElementById('header-more-menu');
+  headerMoreBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    headerMoreMenu.classList.toggle('hidden');
+  });
+  document.addEventListener('click', () => {
+    headerMoreMenu?.classList.add('hidden');
+  });
+  document.getElementById('h-more-info')?.addEventListener('click', () => {
+    headerMoreMenu.classList.add('hidden');
+    document.getElementById('info-panel').classList.toggle('hidden');
+  });
+  document.getElementById('h-more-search')?.addEventListener('click', () => {
+    headerMoreMenu.classList.add('hidden');
+    document.getElementById('btn-toggle-search').click();
+  });
+  document.getElementById('h-more-timer')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    headerMoreMenu.classList.add('hidden');
+    const menu = document.getElementById('disappear-menu');
+    // Ensure parent is visible temporarily or open modal/popover
+    document.querySelector('#btn-disappear-timer')?.closest('.desktop-only')?.classList.remove('desktop-only');
+    menu.classList.toggle('hidden');
   });
   document.getElementById('btn-close-info').addEventListener('click', () => {
     document.getElementById('info-panel').classList.add('hidden');

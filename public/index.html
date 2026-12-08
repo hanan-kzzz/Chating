@@ -284,7 +284,7 @@
           </div>
 
           <div class="chat-header-actions">
-            <div class="composer-popover-anchor">
+            <div class="composer-popover-anchor desktop-only">
               <button id="btn-disappear-timer" class="btn btn-ghost btn-icon" type="button" aria-label="Disappearing message timer" title="Disappearing timer: Off">
                 <span class="icon" data-icon="clock"></span>
               </button>
@@ -296,7 +296,7 @@
                 <button type="button" class="popover-item" data-seconds="3600">1 hour</button>
               </div>
             </div>
-            <button id="btn-toggle-search" class="btn btn-ghost btn-icon" type="button" aria-label="Search messages" title="Search messages">
+            <button id="btn-toggle-search" class="btn btn-ghost btn-icon desktop-only" type="button" aria-label="Search messages" title="Search messages">
               <span class="icon" data-icon="search"></span>
             </button>
             <button id="btn-start-audio-call" class="btn btn-ghost btn-icon" type="button" aria-label="Voice call" title="Voice call">
@@ -305,9 +305,25 @@
             <button id="btn-start-video-call" class="btn btn-ghost btn-icon" type="button" aria-label="Video call" title="Video call">
               <span class="icon" data-icon="video"></span>
             </button>
-            <button id="btn-toggle-info" class="btn btn-ghost btn-icon" type="button" aria-label="Room info" title="Room & participants">
+            <button id="btn-toggle-info" class="btn btn-ghost btn-icon desktop-only" type="button" aria-label="Room info" title="Room & participants">
               <span class="icon" data-icon="users"></span>
             </button>
+            <div class="composer-popover-anchor mobile-only">
+              <button id="btn-header-more" class="btn btn-ghost btn-icon" type="button" aria-label="More options" title="More">
+                <span class="icon" data-icon="more-vertical"></span>
+              </button>
+              <div id="header-more-menu" class="popover-menu popover-menu-down hidden" role="menu">
+                <button type="button" class="popover-item" id="h-more-info">
+                  <span class="icon" data-icon="users"></span> Room & Participants
+                </button>
+                <button type="button" class="popover-item" id="h-more-search">
+                  <span class="icon" data-icon="search"></span> Search Messages
+                </button>
+                <button type="button" class="popover-item" id="h-more-timer">
+                  <span class="icon" data-icon="clock"></span> Disappearing Timer
+                </button>
+              </div>
+            </div>
           </div>
         </header>
 
