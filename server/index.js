@@ -96,6 +96,8 @@ function createAppServer() {
       message = 'Database tables are not initialized. Please run supabase/migrations/001_initial_schema.sql in Supabase SQL Editor.';
     } else if (rawMsg.includes('Invalid API key') || rawMsg.includes('JWT') || code === 'PGRST301') {
       message = 'Supabase authentication failed. Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Render.';
+    } else if (code === 'PGRST125') {
+      message = 'Invalid SUPABASE_URL in Render. Set it to your base Project URL: https://<project-ref>.supabase.co (with no extra path).';
     } else if (rawMsg.includes('fetch failed') || rawMsg.includes('ENOTFOUND') || rawMsg.includes('Invalid URL')) {
       message = 'Unable to reach Supabase. Verify SUPABASE_URL in Render.';
     }
