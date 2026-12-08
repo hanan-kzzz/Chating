@@ -284,6 +284,18 @@
           </div>
 
           <div class="chat-header-actions">
+            <div class="composer-popover-anchor">
+              <button id="btn-disappear-timer" class="btn btn-ghost btn-icon" type="button" aria-label="Disappearing message timer" title="Disappearing timer: Off">
+                <span class="icon" data-icon="clock"></span>
+              </button>
+              <div id="disappear-menu" class="popover-menu popover-menu-down hidden" role="menu">
+                <div class="popover-title">Disappearing Timer</div>
+                <button type="button" class="popover-item active" data-seconds="0">Off</button>
+                <button type="button" class="popover-item" data-seconds="30">30 seconds</button>
+                <button type="button" class="popover-item" data-seconds="300">5 minutes</button>
+                <button type="button" class="popover-item" data-seconds="3600">1 hour</button>
+              </div>
+            </div>
             <button id="btn-toggle-search" class="btn btn-ghost btn-icon" type="button" aria-label="Search messages" title="Search messages">
               <span class="icon" data-icon="search"></span>
             </button>
@@ -359,66 +371,40 @@
           </button>
         </div>
 
-        <!-- Message Input -->
+        <!-- Message Input (Pill + Circular Mic/Send) -->
         <footer class="composer">
           <input id="file-input" type="file" class="hidden" accept="image/*,video/*,audio/*,.pdf,.txt,.doc,.docx,.zip" />
-          <div class="composer-popover-anchor mobile-only">
-            <button id="btn-mobile-more" class="btn btn-ghost btn-icon" type="button" aria-label="More actions" title="More">
-              <span class="icon" data-icon="plus"></span>
-            </button>
-            <div id="mobile-more-menu" class="popover-menu hidden" role="menu">
-              <button type="button" class="popover-item" id="m-more-attach">
-                <span class="icon" data-icon="paperclip"></span> Attach file
+          <input id="camera-input" type="file" class="hidden" accept="image/*" capture="environment" />
+
+          <div class="composer-pill">
+            <div class="composer-popover-anchor">
+              <button id="btn-emoji-picker" class="btn btn-ghost btn-icon composer-pill-btn" type="button" aria-label="Insert emoji" title="Emoji">
+                <span class="icon" data-icon="smile"></span>
               </button>
-              <button type="button" class="popover-item" id="m-more-voice">
-                <span class="icon" data-icon="mic"></span> Voice message
-              </button>
-              <button type="button" class="popover-item" id="m-more-timer">
-                <span class="icon" data-icon="clock"></span> Disappearing timer
-              </button>
+              <div id="emoji-picker-popover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker"></div>
             </div>
+
+            <div class="composer-input-wrap">
+              <textarea id="message-input" rows="1" placeholder="Message" aria-label="Message input"></textarea>
+              <div id="voice-recording-bar" class="voice-recording-bar hidden">
+                <span class="rec-dot"></span>
+                <span id="voice-rec-timer">0:00</span>
+                <button id="btn-cancel-voice" class="btn btn-ghost btn-sm" type="button">Cancel</button>
+                <button id="btn-send-voice" class="btn btn-primary btn-sm" type="button">Send</button>
+              </div>
+            </div>
+
+            <button id="btn-attach-file" class="btn btn-ghost btn-icon composer-pill-btn" type="button" aria-label="Attach file" title="Attach file">
+              <span class="icon" data-icon="paperclip"></span>
+            </button>
+
+            <button id="btn-camera-capture" class="btn btn-ghost btn-icon composer-pill-btn" type="button" aria-label="Take photo" title="Camera">
+              <span class="icon" data-icon="camera"></span>
+            </button>
           </div>
 
-          <button id="btn-attach-file" class="btn btn-ghost btn-icon desktop-only" type="button" aria-label="Attach file" title="Attach file">
-            <span class="icon" data-icon="paperclip"></span>
-          </button>
-
-          <button id="btn-record-voice" class="btn btn-ghost btn-icon desktop-only" type="button" aria-label="Record voice message" title="Voice message">
+          <button id="btn-composer-action" class="btn btn-primary composer-circle-btn" type="button" aria-label="Record voice message" title="Voice message">
             <span class="icon" data-icon="mic"></span>
-          </button>
-
-          <div class="composer-popover-anchor">
-            <button id="btn-disappear-timer" class="btn btn-ghost btn-icon desktop-only" type="button" aria-label="Disappearing message timer" title="Disappearing timer: Off">
-              <span class="icon" data-icon="clock"></span>
-            </button>
-            <div id="disappear-menu" class="popover-menu hidden" role="menu">
-              <div class="popover-title">Disappearing Timer</div>
-              <button type="button" class="popover-item active" data-seconds="0">Off</button>
-              <button type="button" class="popover-item" data-seconds="30">30 seconds</button>
-              <button type="button" class="popover-item" data-seconds="300">5 minutes</button>
-              <button type="button" class="popover-item" data-seconds="3600">1 hour</button>
-            </div>
-          </div>
-
-          <div class="composer-popover-anchor">
-            <button id="btn-emoji-picker" class="btn btn-ghost btn-icon" type="button" aria-label="Insert emoji" title="Emoji">
-              <span class="icon" data-icon="smile"></span>
-            </button>
-            <div id="emoji-picker-popover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker"></div>
-          </div>
-
-          <div class="composer-input-wrap">
-            <textarea id="message-input" rows="1" placeholder="Message..." aria-label="Message input"></textarea>
-            <div id="voice-recording-bar" class="voice-recording-bar hidden">
-              <span class="rec-dot"></span>
-              <span id="voice-rec-timer">0:00</span>
-              <button id="btn-cancel-voice" class="btn btn-ghost btn-sm" type="button">Cancel</button>
-              <button id="btn-send-voice" class="btn btn-primary btn-sm" type="button">Send</button>
-            </div>
-          </div>
-
-          <button id="btn-send-message" class="btn btn-primary btn-icon" type="button" aria-label="Send message" disabled>
-            <span class="icon" data-icon="send"></span>
           </button>
         </footer>
       </section>

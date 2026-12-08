@@ -45,10 +45,11 @@ export class ChatController {
     this.listEl = document.getElementById('message-list');
     this.skeletonEl = document.getElementById('message-skeleton');
     this.inputEl = document.getElementById('message-input');
-    this.sendBtn = document.getElementById('btn-send-message');
+    this.actionBtn = document.getElementById('btn-composer-action');
     this.attachBtn = document.getElementById('btn-attach-file');
+    this.cameraBtn = document.getElementById('btn-camera-capture');
     this.fileInput = document.getElementById('file-input');
-    this.voiceBtn = document.getElementById('btn-record-voice');
+    this.cameraInput = document.getElementById('camera-input');
     this.voiceBar = document.getElementById('voice-recording-bar');
     this.voiceTimerEl = document.getElementById('voice-rec-timer');
     this.cancelVoiceBtn = document.getElementById('btn-cancel-voice');
@@ -65,18 +66,24 @@ export class ChatController {
 
     this.inputEl.addEventListener('input', () => {
       this.autoResizeInput();
-      this.sendBtn.disabled = this.inputEl.value.trim().length === 0;
+      this.updateActionButton();
       this.notifyTyping();
     });
 
     this.inputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (!this.sendBtn.disabled) this.handleSendText();
+        if (this.inputEl.value.trim().length > 0) this.handleSendText();
       }
     });
 
-    this.sendBtn.addEventListener('click', () => this.handleSendText());
+    this.actionBtn.addEventListener('click', () => {
+      if (this.inputEl.value.trim().length > 0) {
+        this.handleSendText();
+      } else {
+        this.startVoiceRecording();
+      }
+    });
     this.cancelContextBtn.addEventListener('click', () => this.clearContext());
 
     this.attachBtn.addEventListener('click', () => this.fileInput.click());
@@ -86,7 +93,13 @@ export class ChatController {
       if (file) this.handleFileUpload(file);
     });
 
-    this.voiceBtn.addEventListener('click', () => this.startVoiceRecording());
+    this.cameraBtn.addEventListener('click', () => this.cameraInput.click());
+    this.cameraInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) this.handleFileUpload(file, 'image');
+    });
+
     this.cancelVoiceBtn.addEventListener('click', () => this.stopVoiceRecording(false));
     this.sendVoiceBtn.addEventListener('click', () => this.stopVoiceRecording(true));
 
@@ -160,7 +173,7 @@ export class ChatController {
         this.inputEl.value = v.slice(0, start) + em + v.slice(end);
         this.inputEl.focus();
         this.inputEl.selectionStart = this.inputEl.selectionEnd = start + em.length;
-        this.sendBtn.disabled = this.inputEl.value.trim().length === 0;
+        this.updateActionButton();
         this.emojiPopover.classList.add('hidden');
       });
       this.emojiPopover.appendChild(b);
@@ -173,30 +186,6 @@ export class ChatController {
     document.addEventListener('click', () => {
       this.disappearMenu.classList.add('hidden');
       this.emojiPopover.classList.add('hidden');
-      this.mobileMoreMenu?.classList.add('hidden');
-    });
-
-    // Mobile "+" composer menu
-    this.mobileMoreBtn = document.getElementById('btn-mobile-more');
-    this.mobileMoreMenu = document.getElementById('mobile-more-menu');
-    this.mobileMoreBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.disappearMenu.classList.add('hidden');
-      this.emojiPopover.classList.add('hidden');
-      this.mobileMoreMenu.classList.toggle('hidden');
-    });
-    document.getElementById('m-more-attach')?.addEventListener('click', () => {
-      this.mobileMoreMenu.classList.add('hidden');
-      this.fileInput.click();
-    });
-    document.getElementById('m-more-voice')?.addEventListener('click', () => {
-      this.mobileMoreMenu.classList.add('hidden');
-      this.startVoiceRecording();
-    });
-    document.getElementById('m-more-timer')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.mobileMoreMenu.classList.add('hidden');
-      this.disappearMenu.classList.toggle('hidden');
     });
 
     // Pinned bar controls
@@ -213,6 +202,13 @@ export class ChatController {
       const pinned = this.messages.find((m) => m.is_pinned && !m.is_deleted);
       if (pinned) this.togglePin(pinned.id, false);
     });
+  }
+
+  updateActionButton() {
+    const hasText = this.inputEl.value.trim().length > 0;
+    this.actionBtn.innerHTML = `<span class="icon">${iconSvg(hasText ? 'send' : 'mic')}</span>`;
+    this.actionBtn.setAttribute('aria-label', hasText ? 'Send message' : 'Record voice message');
+    this.actionBtn.title = hasText ? 'Send' : 'Voice message';
   }
 
   autoResizeInput() {
@@ -602,7 +598,7 @@ export class ChatController {
     this.contextEl.classList.remove('hidden');
     this.inputEl.value = msg.decryptedText;
     this.autoResizeInput();
-    this.sendBtn.disabled = false;
+    this.updateActionButton();
     this.inputEl.focus();
   }
 
@@ -624,7 +620,7 @@ export class ChatController {
 
     this.inputEl.value = '';
     this.autoResizeInput();
-    this.sendBtn.disabled = true;
+    this.updateActionButton();
     this.stopTypingNow();
 
     try {
