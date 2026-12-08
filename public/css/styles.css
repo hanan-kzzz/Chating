@@ -358,45 +358,6 @@ html, body {
 }
 .recent-room-btn:hover { border-color: var(--text-muted); }
 
-/* Custom PWA Install Card */
-.install-card {
-  width: 100%;
-  margin-top: 24px;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  animation: qr-view-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.install-card-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.install-card-icon {
-  border-radius: 10px;
-  flex-shrink: 0;
-}
-.install-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
-}
-.install-card-text span {
-  color: var(--text-muted);
-  font-size: 12.5px;
-}
-.install-card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 /* Form Views (Create / Join) */
 .view-form {
   flex-direction: column;
