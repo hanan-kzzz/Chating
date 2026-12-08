@@ -5,10 +5,12 @@ const config = require('../config');
 
 class SupabaseAdapter {
   constructor() {
-    if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
+    const url = (config.supabaseUrl || '').trim();
+    const key = (config.supabaseServiceRoleKey || '').trim();
+    if (!url || !key) {
       throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when USE_MEMORY_DB is false.');
     }
-    this.client = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
+    this.client = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     this.bucket = config.supabaseStorageBucket;
