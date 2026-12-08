@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quietroom-shell-v17';
+const CACHE_NAME = 'quietroom-shell-v18';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -31,14 +31,33 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let payload = { title: 'QuietRoom', body: 'New encrypted message', url: '/', tag: 'quietroom-msg' };
+  try {
+    if (event.data) payload = { ...payload, ...event.data.json() };
+  } catch {
+    // fallback to default payload
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: payload.tag || 'quietroom-msg',
+      data: { url: payload.url || '/' },
+    })
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = event.notification.data?.url || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       if (clients.length > 0) {
         return clients[0].focus();
       }
-      return self.clients.openWindow('/');
+      return self.clients.openWindow(targetUrl);
     })
   );
 });

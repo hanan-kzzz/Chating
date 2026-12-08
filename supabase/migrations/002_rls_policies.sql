@@ -12,6 +12,7 @@ ALTER TABLE reactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE call_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE push_subscriptions ENABLE ROW LEVEL SECURITY;
 
 -- Explicitly deny anon and authenticated roles from direct table access.
 -- Backend service_role retains full access.
@@ -41,6 +42,9 @@ CREATE POLICY "Deny direct access to call_sessions" ON call_sessions
     FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 
 CREATE POLICY "Deny direct access to reports" ON reports
+    FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
+
+CREATE POLICY "Deny direct access to push_subscriptions" ON push_subscriptions
     FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);
 
 -- Storage bucket policy (run in Supabase SQL Editor if creating bucket via SQL)

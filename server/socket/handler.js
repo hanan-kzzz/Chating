@@ -4,6 +4,7 @@ const { getDb } = require('../db');
 const { hashToken } = require('../utils/crypto');
 const { isValidUuid, isValidBase64, sanitizeText } = require('../middleware/sanitize');
 const { checkAndExpireRoom } = require('../middleware/auth');
+const { sendPushToRoomParticipants } = require('../utils/push');
 
 const ALLOWED_MSG_TYPES = new Set(['text', 'file', 'voice', 'system']);
 
@@ -176,6 +177,12 @@ function registerSocketHandlers(io) {
 
         if (!duplicate) {
           io.to(roomId).emit('message:new', { message: fullMessage });
+          sendPushToRoomParticipants(db, ctx.room, participant.id, {
+            title: ctx.room.name,
+            body: 'New encrypted message',
+            url: '/',
+            tag: `quietroom-${roomId}`,
+          });
         }
         return ack?.({ ok: true, message: fullMessage, duplicate });
       } catch (err) {
@@ -393,6 +400,12 @@ function registerSocketHandlers(io) {
               id: ctx.participant.id,
               displayName: ctx.participant.display_name,
             },
+          });
+          sendPushToRoomParticipants(db, ctx.room, ctx.participant.id, {
+            title: ctx.room.name,
+            body: `Incoming ${callType} call from ${ctx.participant.display_name}`,
+            url: '/',
+            tag: `quietroom-call-${roomId}`,
           });
         }
         return ack?.({ ok: true, call });

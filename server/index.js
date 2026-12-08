@@ -15,6 +15,7 @@ const createRoomsRouter = require('./routes/rooms');
 const createMessagesRouter = require('./routes/messages');
 const createModerationRouter = require('./routes/moderation');
 const createIceRouter = require('./routes/ice');
+const createPushRouter = require('./routes/push');
 
 function createAppServer() {
   const app = express();
@@ -71,6 +72,7 @@ function createAppServer() {
   app.use('/api/rooms', createMessagesRouter());
   app.use('/api/rooms', createModerationRouter(io));
   app.use('/api/ice-servers', createIceRouter());
+  app.use('/api/push', createPushRouter());
 
   // Static Frontend (PWA)
   const publicDir = path.join(__dirname, '..', 'public');

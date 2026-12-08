@@ -384,6 +384,39 @@ class SupabaseAdapter {
     if (error) throw error;
     return created;
   }
+
+  // --- Web Push Subscriptions ---
+  async savePushSubscription({ session_id, endpoint, p256dh, auth }) {
+    const { data, error } = await this.client
+      .from('push_subscriptions')
+      .upsert({ session_id, endpoint, p256dh, auth }, { onConflict: 'endpoint' })
+      .select()
+      .single();
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') return null;
+      throw error;
+    }
+    return data;
+  }
+
+  async deletePushSubscription(endpoint) {
+    const { error } = await this.client.from('push_subscriptions').delete().eq('endpoint', endpoint);
+    if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw error;
+    return true;
+  }
+
+  async listPushSubscriptionsBySessionIds(sessionIds) {
+    if (!sessionIds || sessionIds.length === 0) return [];
+    const { data, error } = await this.client
+      .from('push_subscriptions')
+      .select('*')
+      .in('session_id', sessionIds);
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') return [];
+      throw error;
+    }
+    return data || [];
+  }
 }
 
 module.exports = SupabaseAdapter;

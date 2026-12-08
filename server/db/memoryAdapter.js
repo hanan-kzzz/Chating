@@ -22,6 +22,7 @@ class MemoryAdapter {
       invitations: new Map(),
       call_sessions: new Map(),
       reports: new Map(),
+      push_subscriptions: new Map(),
       blobs: new Map(),
     };
     if (this.persistPath && fs.existsSync(this.persistPath)) {
@@ -470,6 +471,41 @@ class MemoryAdapter {
     this.state.reports.set(id, report);
     this._save();
     return { ...report };
+  }
+
+  // --- Web Push Subscriptions ---
+  async savePushSubscription({ session_id, endpoint, p256dh, auth }) {
+    for (const [id, sub] of this.state.push_subscriptions) {
+      if (sub.endpoint === endpoint) {
+        const updated = { ...sub, session_id, p256dh, auth };
+        this.state.push_subscriptions.set(id, updated);
+        this._save();
+        return { ...updated };
+      }
+    }
+    const id = crypto.randomUUID();
+    const sub = { id, session_id, endpoint, p256dh, auth, created_at: this._now() };
+    this.state.push_subscriptions.set(id, sub);
+    this._save();
+    return { ...sub };
+  }
+
+  async deletePushSubscription(endpoint) {
+    for (const [id, sub] of this.state.push_subscriptions) {
+      if (sub.endpoint === endpoint) {
+        this.state.push_subscriptions.delete(id);
+        this._save();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async listPushSubscriptionsBySessionIds(sessionIds) {
+    const set = new Set(sessionIds);
+    return Array.from(this.state.push_subscriptions.values())
+      .filter((s) => set.has(s.session_id))
+      .map((s) => ({ ...s }));
   }
 }
 

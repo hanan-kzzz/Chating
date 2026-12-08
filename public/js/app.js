@@ -55,6 +55,59 @@ function toggleTheme() {
   localStorage.setItem('quietroom_theme', next);
 }
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+async function subscribeToWebPush() {
+  if (!getStoredSessionToken()) return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const { publicKey } = await apiFetch('/api/push/vapid-public-key');
+      if (!publicKey) return;
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+    const json = sub.toJSON();
+    await apiFetch('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+    });
+  } catch {
+    // ignore push subscription failures on unsupported browsers
+  }
+}
+
+async function unsubscribeFromWebPush() {
+  try {
+    const reg = await navigator.serviceWorker?.ready;
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) {
+      const endpoint = sub.endpoint;
+      await sub.unsubscribe();
+      if (getStoredSessionToken()) {
+        await apiFetch('/api/push/unsubscribe', {
+          method: 'POST',
+          body: JSON.stringify({ endpoint }),
+        }).catch(() => {});
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
 async function showBackgroundNotification(title, body, roomId = null) {
   if (!document.hidden) return;
   if (localStorage.getItem('quietroom_push_enabled') === 'false') return;
@@ -945,11 +998,14 @@ function openSettingsModal() {
     }
     if (pushOn) {
       localStorage.setItem('quietroom_push_enabled', 'false');
+      await unsubscribeFromWebPush();
+      showToast('Outside notifications disabled.');
     } else {
       const perm = await Notification.requestPermission();
       if (perm === 'granted') {
         localStorage.setItem('quietroom_push_enabled', 'true');
-        showToast('Background notifications enabled.');
+        await subscribeToWebPush();
+        showToast('Outside notifications enabled.');
       } else {
         showToast('Notification permission denied.');
       }
@@ -1246,6 +1302,9 @@ async function bootstrap() {
       renderRecentRooms();
       if (state.myRooms.length > 0) {
         ensureSocketConnected();
+      }
+      if (localStorage.getItem('quietroom_push_enabled') !== 'false') {
+        subscribeToWebPush();
       }
     } catch {
       // ignore invalid/expired session
