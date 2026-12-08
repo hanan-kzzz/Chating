@@ -198,6 +198,8 @@
             </button>
           </div>
 
+          <div id="created-qr-box" class="qr-box"></div>
+
           <div class="field-row" style="margin-top: 12px;">
             <button id="btn-share-created-room" class="btn btn-secondary btn-block" type="button">
               <span class="icon" data-icon="share-2"></span>
@@ -283,7 +285,13 @@
       </aside>
 
       <!-- Main Conversation Area -->
-      <section class="chat-main">
+      <section class="chat-main" id="chat-drop-zone">
+        <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+          <div class="drop-overlay-box">
+            <span class="icon" data-icon="paperclip"></span>
+            <span>Drop file to encrypt & send</span>
+          </div>
+        </div>
         <header class="chat-header">
           <button id="btn-mobile-rooms" class="btn btn-ghost btn-icon mobile-only" type="button" aria-label="Rooms">
             <span class="icon" data-icon="menu"></span>
@@ -458,7 +466,7 @@
 
         <div class="info-panel-body">
           <div class="info-section">
-            <div class="info-label">Room ID</div>
+            <div class="info-label">Room ID & QR</div>
             <div class="info-copy-line">
               <code id="info-room-code"></code>
               <div>
@@ -470,6 +478,7 @@
                 </button>
               </div>
             </div>
+            <div id="info-qr-box" class="qr-box qr-box-sm"></div>
           </div>
 
           <div class="info-section">
@@ -575,6 +584,22 @@
         </div>
         <div id="app-modal-body" class="modal-body"></div>
       </div>
+    </div>
+
+    <!-- MEDIA LIGHTBOX -->
+    <div id="media-lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Media preview">
+      <div class="lightbox-topbar">
+        <span id="lightbox-filename" class="truncate"></span>
+        <div class="lightbox-actions">
+          <a id="lightbox-download" class="btn btn-ghost btn-icon" download aria-label="Download">
+            <span class="icon" data-icon="download"></span>
+          </a>
+          <button id="btn-close-lightbox" class="btn btn-ghost btn-icon" type="button" aria-label="Close">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+      </div>
+      <div id="lightbox-content" class="lightbox-content"></div>
     </div>
 
     <!-- TOAST CONTAINER -->

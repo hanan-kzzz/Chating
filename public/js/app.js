@@ -18,6 +18,7 @@ import { connectSocket, emitWithAck, getSocket } from './socket.js';
 import { ChatController } from './chat.js';
 import { WebRtcController } from './webrtc.js';
 import { renderIcons, showToast, openModal, closeModal, initCustomSelects, escapeHtml } from './ui.js';
+import { generateQrSvg } from './qr.js';
 
 const state = {
   deviceKeys: null,
@@ -51,6 +52,27 @@ function toggleTheme() {
   const next = current === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('quietroom_theme', next);
+}
+
+async function showBackgroundNotification(title, body) {
+  if (!document.hidden) return;
+  if (localStorage.getItem('quietroom_push_enabled') !== 'true') return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.ready;
+    if (reg?.showNotification) {
+      await reg.showNotification(title, {
+        body,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: 'quietroom-activity',
+      });
+    } else {
+      new Notification(title, { body, icon: '/icons/icon-192.png' });
+    }
+  } catch {
+    // ignore notification errors
+  }
 }
 
 function isIosSafari() {
@@ -190,11 +212,15 @@ function ensureSocketConnected() {
             messageIds: [message.id],
             type: 'delivered',
           });
+          if (state.participant && message.sender_participant_id !== state.participant.id) {
+            showBackgroundNotification(state.room.name, 'New encrypted message');
+          }
         } else {
           const entry = state.myRooms.find((r) => r.room.id === message.room_id);
           if (entry) {
             entry.unread = (entry.unread || 0) + 1;
             renderSidebarRooms();
+            showBackgroundNotification(entry.room.name, 'New encrypted message');
           }
         }
       },
@@ -301,7 +327,10 @@ function ensureSocketConnected() {
         }
       },
       'call:incoming': (payload) => {
-        if (state.room?.id === payload.roomId) webrtc.onIncomingCall(payload);
+        if (state.room?.id === payload.roomId) {
+          webrtc.onIncomingCall(payload);
+          showBackgroundNotification(state.room.name, `Incoming ${payload.call.call_type} call from ${payload.initiator.displayName}`);
+        }
       },
       'call:participant-joined': (payload) => {
         if (state.room?.id === payload.roomId) webrtc.onParticipantJoined(payload);
@@ -442,6 +471,15 @@ function renderRoomHeader() {
 function renderInfoPanel() {
   if (!state.room || !state.participant) return;
   document.getElementById('info-room-code').textContent = state.room.roomCode;
+  const infoQr = document.getElementById('info-qr-box');
+  if (infoQr) {
+    try {
+      const joinUrl = `${window.location.origin}/?code=${encodeURIComponent(state.room.roomCode)}`;
+      infoQr.innerHTML = generateQrSvg(joinUrl, 148);
+    } catch {
+      infoQr.innerHTML = '';
+    }
+  }
   document.getElementById('info-my-fingerprint').textContent = state.deviceKeys?.keyFingerprint || '';
   document.getElementById('info-participant-count').textContent = String(state.participants.length);
 
@@ -623,6 +661,14 @@ function initCreateRoom() {
       const pwEl = document.getElementById('created-room-passcode');
       pwEl.textContent = '•'.repeat(Math.min(12, passcode.length));
       pwEl.setAttribute('data-masked', 'true');
+      const qrBox = document.getElementById('created-qr-box');
+      if (qrBox) {
+        try {
+          qrBox.innerHTML = generateQrSvg(inviteUrl, 160);
+        } catch {
+          qrBox.innerHTML = '';
+        }
+      }
 
       form.classList.add('hidden');
       successPanel.classList.remove('hidden');
@@ -774,6 +820,8 @@ function initJoinRoom() {
 function openSettingsModal() {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const isMuted = localStorage.getItem('quietroom_sound_muted') === 'true';
+  const hideReads = localStorage.getItem('quietroom_hide_read_receipts') === 'true';
+  const pushOn = localStorage.getItem('quietroom_push_enabled') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const installed = isStandalonePwa();
   const wrap = document.createElement('div');
   wrap.innerHTML = `
@@ -787,9 +835,23 @@ function openSettingsModal() {
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
       <div>
         <strong>Notification Sounds</strong>
-        <div class="muted-text">Chime on new messages</div>
+        <div class="muted-text">Chime on messages & calls</div>
       </div>
       <button id="m-toggle-sound" class="btn btn-secondary btn-sm" type="button">${isMuted ? 'Muted' : 'Enabled'}</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <div>
+        <strong>Read Receipts (Blue Ticks)</strong>
+        <div class="muted-text">Let others see when you read messages</div>
+      </div>
+      <button id="m-toggle-reads" class="btn btn-secondary btn-sm" type="button">${hideReads ? 'Off' : 'On'}</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <div>
+        <strong>Background Notifications</strong>
+        <div class="muted-text">Alert when app is in background</div>
+      </div>
+      <button id="m-toggle-push" class="btn btn-secondary btn-sm" type="button">${pushOn ? 'Enabled' : 'Enable'}</button>
     </div>
     <div style="margin-bottom:16px;">
       <strong>Device Identity Fingerprint</strong>
@@ -806,6 +868,29 @@ function openSettingsModal() {
   });
   wrap.querySelector('#m-toggle-sound').addEventListener('click', () => {
     localStorage.setItem('quietroom_sound_muted', String(!isMuted));
+    closeModal();
+    openSettingsModal();
+  });
+  wrap.querySelector('#m-toggle-reads').addEventListener('click', () => {
+    localStorage.setItem('quietroom_hide_read_receipts', String(!hideReads));
+    closeModal();
+    openSettingsModal();
+  });
+  wrap.querySelector('#m-toggle-push').addEventListener('click', async () => {
+    if (typeof Notification === 'undefined') {
+      return showToast('Notifications are not supported in this browser.');
+    }
+    if (pushOn) {
+      localStorage.setItem('quietroom_push_enabled', 'false');
+    } else {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        localStorage.setItem('quietroom_push_enabled', 'true');
+        showToast('Background notifications enabled.');
+      } else {
+        showToast('Notification permission denied.');
+      }
+    }
     closeModal();
     openSettingsModal();
   });

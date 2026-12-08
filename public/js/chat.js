@@ -101,6 +101,61 @@ export class ChatController {
       if (file) this.handleFileUpload(file, 'image');
     });
 
+    // Clipboard Paste (Ctrl+V images/files)
+    this.inputEl.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.kind === 'file') {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            this.handleFileUpload(file);
+            break;
+          }
+        }
+      }
+    });
+
+    // Drag & Drop over chat area
+    const dropZone = document.getElementById('chat-drop-zone');
+    const dropOverlay = document.getElementById('drop-overlay');
+    let dragCounter = 0;
+    dropZone?.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        dragCounter++;
+        dropOverlay?.classList.remove('hidden');
+      }
+    });
+    dropZone?.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+    });
+    dropZone?.addEventListener('dragleave', () => {
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) dropOverlay?.classList.add('hidden');
+    });
+    dropZone?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropOverlay?.classList.add('hidden');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) this.handleFileUpload(file);
+    });
+
+    // Lightbox close handlers
+    this.lightboxEl = document.getElementById('media-lightbox');
+    this.lightboxContent = document.getElementById('lightbox-content');
+    this.lightboxFilename = document.getElementById('lightbox-filename');
+    this.lightboxDownload = document.getElementById('lightbox-download');
+    document.getElementById('btn-close-lightbox')?.addEventListener('click', () => this.closeLightbox());
+    this.lightboxEl?.addEventListener('click', (e) => {
+      if (e.target === this.lightboxEl || e.target === this.lightboxContent) this.closeLightbox();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !this.lightboxEl?.classList.contains('hidden')) this.closeLightbox();
+    });
+
     this.cancelVoiceBtn.addEventListener('click', () => this.stopVoiceRecording(false));
     this.sendVoiceBtn.addEventListener('click', () => this.stopVoiceRecording(true));
 
@@ -620,6 +675,10 @@ export class ChatController {
       const img = document.createElement('img');
       img.src = objectUrl;
       img.alt = fileName || 'Image attachment';
+      img.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openLightbox(objectUrl, 'image', fileName);
+      });
       container.appendChild(img);
     } else if (mimeCategory === 'video') {
       const video = document.createElement('video');
@@ -879,6 +938,27 @@ export class ChatController {
     return wrap;
   }
 
+  openLightbox(objectUrl, mimeCategory, fileName = 'media') {
+    if (!this.lightboxEl) return;
+    this.lightboxFilename.textContent = fileName;
+    this.lightboxDownload.href = objectUrl;
+    this.lightboxDownload.download = fileName;
+    this.lightboxContent.innerHTML = '';
+    if (mimeCategory === 'image') {
+      const img = document.createElement('img');
+      img.src = objectUrl;
+      img.alt = fileName;
+      this.lightboxContent.appendChild(img);
+    }
+    this.lightboxEl.classList.remove('hidden');
+  }
+
+  closeLightbox() {
+    if (!this.lightboxEl) return;
+    this.lightboxEl.classList.add('hidden');
+    this.lightboxContent.innerHTML = '';
+  }
+
   async startVoiceRecording() {
     if (this.isRecording) return;
     try {
@@ -1006,6 +1086,7 @@ export class ChatController {
   }
 
   markVisibleAsRead() {
+    if (localStorage.getItem('quietroom_hide_read_receipts') === 'true') return;
     const { room, participant } = this.getState();
     const socket = getSocket();
     if (!room || !participant || !socket?.connected) return;

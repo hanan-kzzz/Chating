@@ -1267,6 +1267,84 @@ html, body {
   font-size: 11px;
   opacity: 0.78;
 }
+
+/* QR Code Box */
+.qr-box {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0;
+}
+.qr-box svg {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 6px;
+  background: #ffffff;
+}
+.qr-box-sm {
+  margin: 6px 0 0;
+}
+
+/* Drag & Drop Overlay */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  background: rgba(17, 17, 19, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.drop-overlay-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 36px;
+  border-radius: var(--radius-lg);
+  border: 2px dashed var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-weight: 500;
+}
+.drop-overlay-box .icon { width: 28px; height: 28px; }
+
+/* Media Lightbox */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: rgba(0, 0, 0, 0.92);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  animation: qr-fade-in 0.15s ease;
+}
+.lightbox-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.lightbox-topbar .btn-ghost { color: #ffffff; }
+.lightbox-actions { display: flex; gap: 4px; }
+.lightbox-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.lightbox-content img,
+.lightbox-content video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.msg-attachment img { cursor: zoom-in; }
 .call-controls {
   display: flex;
   align-items: center;
