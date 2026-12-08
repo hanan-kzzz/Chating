@@ -167,10 +167,27 @@
             </button>
           </div>
 
-          <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
-            <span>Enter Room</span>
-            <span class="icon" data-icon="arrow-right"></span>
-          </button>
+          <div class="copy-row">
+            <span class="copy-label">Passcode</span>
+            <code id="created-room-passcode" class="copy-value" data-masked="true">••••••</code>
+            <button id="btn-toggle-created-pw" class="btn btn-ghost btn-sm" type="button" aria-label="Show passcode">
+              <span class="icon" data-icon="eye"></span>
+            </button>
+            <button id="btn-copy-created-pw" class="btn btn-ghost btn-sm" type="button" aria-label="Copy passcode">
+              <span class="icon" data-icon="copy"></span>
+            </button>
+          </div>
+
+          <div class="field-row" style="margin-top: 12px;">
+            <button id="btn-share-created-room" class="btn btn-secondary btn-block" type="button">
+              <span class="icon" data-icon="share-2"></span>
+              <span>Share</span>
+            </button>
+            <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
+              <span>Enter Room</span>
+              <span class="icon" data-icon="arrow-right"></span>
+            </button>
+          </div>
         </div>
       </section>
     </main>

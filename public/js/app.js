@@ -538,6 +538,7 @@ function initCreateRoom() {
   const submitBtn = document.getElementById('btn-submit-create');
   const successPanel = document.getElementById('create-success-panel');
   let createdRoomId = null;
+  let createdRoomMeta = null;
 
   initCustomSelects((id, val) => {
     if (id === 'select-room-type') {
@@ -601,8 +602,17 @@ function initCreateRoom() {
       createdRoomId = res.room.id;
 
       const inviteUrl = `${window.location.origin}/?invite=${res.invitation.invite_code}`;
+      createdRoomMeta = {
+        name: res.room.name,
+        roomCode: res.room.roomCode,
+        inviteUrl,
+        passcode,
+      };
       document.getElementById('created-room-code').textContent = res.room.roomCode;
       document.getElementById('created-invite-link').textContent = inviteUrl;
+      const pwEl = document.getElementById('created-room-passcode');
+      pwEl.textContent = '•'.repeat(Math.min(12, passcode.length));
+      pwEl.setAttribute('data-masked', 'true');
 
       form.classList.add('hidden');
       successPanel.classList.remove('hidden');
@@ -623,8 +633,42 @@ function initCreateRoom() {
     navigator.clipboard.writeText(document.getElementById('created-invite-link').textContent);
     showToast('Invitation link copied.');
   });
+  document.getElementById('btn-toggle-created-pw').addEventListener('click', () => {
+    if (!createdRoomMeta) return;
+    const pwEl = document.getElementById('created-room-passcode');
+    const masked = pwEl.getAttribute('data-masked') === 'true';
+    pwEl.textContent = masked ? createdRoomMeta.passcode : '•'.repeat(Math.min(12, createdRoomMeta.passcode.length));
+    pwEl.setAttribute('data-masked', String(!masked));
+    const iconEl = document.querySelector('#btn-toggle-created-pw .icon');
+    iconEl?.setAttribute('data-icon', masked ? 'eye-off' : 'eye');
+    renderIcons(document.getElementById('btn-toggle-created-pw'));
+  });
+  document.getElementById('btn-copy-created-pw').addEventListener('click', () => {
+    if (!createdRoomMeta) return;
+    navigator.clipboard.writeText(createdRoomMeta.passcode);
+    showToast('Passcode copied.');
+  });
+  document.getElementById('btn-share-created-room').addEventListener('click', async () => {
+    if (!createdRoomMeta) return;
+    const shareText = `Join "${createdRoomMeta.name}" on QuietRoom\nRoom ID: ${createdRoomMeta.roomCode}\nPasscode: ${createdRoomMeta.passcode}\nLink: ${createdRoomMeta.inviteUrl}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Join ${createdRoomMeta.name} on QuietRoom`,
+          text: shareText,
+          url: createdRoomMeta.inviteUrl,
+        });
+        return;
+      } catch {
+        // user cancelled or unsupported -> fallback to clipboard
+      }
+    }
+    await navigator.clipboard.writeText(shareText);
+    showToast('Invite link & passcode copied to clipboard.');
+  });
   document.getElementById('btn-enter-created-room').addEventListener('click', () => {
     if (createdRoomId) {
+      createdRoomMeta = null;
       form.reset();
       form.classList.remove('hidden');
       successPanel.classList.add('hidden');
