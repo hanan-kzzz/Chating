@@ -437,7 +437,7 @@ export class ChatController {
         for (const att of msg.attachments) {
           const attWrap = document.createElement('div');
           attWrap.className = 'msg-attachment';
-          attWrap.textContent = 'Decrypting attachment...';
+          attWrap.innerHTML = '<div class="attachment-skeleton"><span class="btn-spinner"></span><span>Decrypting...</span></div>';
           bubble.appendChild(attWrap);
           this.renderEncryptedAttachment(att, attWrap);
         }

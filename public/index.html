@@ -16,6 +16,18 @@
 </head>
 <body>
   <div id="app" class="app-root">
+    <!-- App Boot Splash Screen -->
+    <div id="app-splash" class="app-splash" aria-label="Loading QuietRoom">
+      <div class="splash-inner">
+        <img src="/icons/icon.svg" alt="" width="56" height="56" class="splash-logo" />
+        <div class="splash-title">QuietRoom</div>
+        <div class="splash-bar"><div class="splash-bar-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Top Indeterminate Progress Bar -->
+    <div id="top-progress-bar" class="top-progress-bar hidden" aria-hidden="true"></div>
+
     <!-- Global Offline / Connection Banner -->
     <div id="connection-banner" class="connection-banner hidden" role="status" aria-live="polite">
       <span class="conn-dot"></span>
@@ -51,6 +63,14 @@
             <span class="icon" data-icon="log-in"></span>
             <span>Join Room</span>
           </button>
+        </div>
+
+        <div id="home-recent-skeleton" class="recent-rooms hidden">
+          <div class="recent-rooms-header">Active Rooms</div>
+          <div class="recent-rooms-list">
+            <div class="skeleton-row-item"></div>
+            <div class="skeleton-row-item"></div>
+          </div>
         </div>
 
         <div id="home-recent-rooms" class="recent-rooms hidden">
@@ -364,6 +384,8 @@
             <div class="skeleton-row"><div class="skeleton-bubble short"></div></div>
             <div class="skeleton-row own"><div class="skeleton-bubble medium"></div></div>
             <div class="skeleton-row"><div class="skeleton-bubble long"></div></div>
+            <div class="skeleton-row own"><div class="skeleton-bubble short"></div></div>
+            <div class="skeleton-row"><div class="skeleton-bubble medium"></div></div>
           </div>
         </div>
 

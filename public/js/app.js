@@ -341,8 +341,13 @@ async function joinSocketChannel(roomId) {
   }
 }
 
+function setGlobalLoading(loading) {
+  document.getElementById('top-progress-bar')?.classList.toggle('hidden', !loading);
+}
+
 // --- Enter Active Room ---
 async function enterRoom(roomId) {
+  setGlobalLoading(true);
   try {
     const data = await apiFetch(`/api/rooms/${roomId}`);
     state.room = data.room;
@@ -377,6 +382,8 @@ async function enterRoom(roomId) {
       renderRecentRooms();
       showView('view-home');
     }
+  } finally {
+    setGlobalLoading(false);
   }
 }
 
@@ -1071,13 +1078,17 @@ async function bootstrap() {
   initOwnerControls();
 
   // Load existing rooms if session exists
+  const recentSkel = document.getElementById('home-recent-skeleton');
   if (getStoredSessionToken()) {
+    recentSkel?.classList.remove('hidden');
     try {
       const { rooms } = await apiFetch('/api/rooms/mine');
       state.myRooms = (rooms || []).map((r) => ({ ...r, unread: 0 }));
       renderRecentRooms();
     } catch {
       // ignore invalid/expired session
+    } finally {
+      recentSkel?.classList.add('hidden');
     }
   }
 
@@ -1088,6 +1099,13 @@ async function bootstrap() {
   if (inviteParam || codeParam) {
     document.getElementById('join-room-input').value = inviteParam || codeParam;
     showView('view-join');
+  }
+
+  // Dismiss boot splash screen smoothly
+  const splash = document.getElementById('app-splash');
+  if (splash) {
+    splash.classList.add('fade-out');
+    setTimeout(() => splash.remove(), 300);
   }
 }
 
