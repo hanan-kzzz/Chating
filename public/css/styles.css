@@ -763,8 +763,20 @@ html, body {
   font-size: 11px;
   color: var(--text-muted);
 }
-.msg-receipt { display: inline-flex; align-items: center; }
-.msg-receipt .icon { width: 13px; height: 13px; }
+.msg-receipt { display: inline-flex; align-items: center; color: var(--text-muted); }
+.msg-receipt .icon { width: 14px; height: 14px; }
+.msg-receipt.read { color: #38bdf8; }
+.msg-receipt.pending { opacity: 0.65; }
+.upload-progress-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: rgba(128, 128, 128, 0.2);
+  font-size: 11px;
+}
 .msg-reactions {
   display: flex;
   flex-wrap: wrap;

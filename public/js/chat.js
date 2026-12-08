@@ -25,6 +25,7 @@ export class ChatController {
     this.messages = []; // decrypted message objects
     this.seenIds = new Set();
     this.blobUrlCache = new Map(); // attachmentId -> objectUrl
+    this.localPreviewCache = new Map(); // clientMsgId -> { objectUrl, mimeCategory, name }
     this.replyTo = null;
     this.editingMessage = null;
     this.searchQuery = '';
@@ -106,6 +107,12 @@ export class ChatController {
     this.unreadJumpBtn.addEventListener('click', () => {
       this.scrollToBottom(true);
       this.unreadJumpBtn.classList.add('hidden');
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.isNearBottom()) {
+        this.markVisibleAsRead();
+      }
     });
 
     this.listEl.addEventListener('scroll', () => {
@@ -240,6 +247,10 @@ export class ChatController {
       URL.revokeObjectURL(url);
     }
     this.blobUrlCache.clear();
+    for (const entry of this.localPreviewCache.values()) {
+      URL.revokeObjectURL(entry.objectUrl);
+    }
+    this.localPreviewCache.clear();
     this.listEl.querySelectorAll('.msg-row, .empty-chat-note').forEach((el) => el.remove());
   }
 
@@ -267,7 +278,14 @@ export class ChatController {
   }
 
   async ingestRawMessage(raw, shouldRender = true) {
-    if (this.seenIds.has(raw.id) || this.seenIds.has(raw.client_msg_id)) {
+    if (this.seenIds.has(raw.id)) {
+      return;
+    }
+    // Replace optimistic message if this is the server-confirmed version
+    const optIdx = raw.client_msg_id
+      ? this.messages.findIndex((m) => m.isOptimistic && m.client_msg_id === raw.client_msg_id)
+      : -1;
+    if (optIdx === -1 && raw.client_msg_id && this.seenIds.has(raw.client_msg_id)) {
       return;
     }
     this.seenIds.add(raw.id);
@@ -299,11 +317,15 @@ export class ChatController {
       text = '[Waiting for encryption key...]';
     }
 
-    const msgObj = { ...raw, decryptedText: text, verified };
+    const msgObj = { ...raw, decryptedText: text, verified, isOptimistic: false };
     if (msgObj.disappear_at && Date.parse(msgObj.disappear_at) <= Date.now()) {
       return;
     }
-    this.messages.push(msgObj);
+    if (optIdx !== -1) {
+      this.messages[optIdx] = msgObj;
+    } else {
+      this.messages.push(msgObj);
+    }
     this.scheduleExpiry(msgObj);
 
     if (shouldRender) {
@@ -312,11 +334,14 @@ export class ChatController {
         playNotificationChime();
       }
       const wasNearBottom = this.isNearBottom();
+      if (optIdx !== -1) {
+        this.listEl.querySelector(`[data-client-msg-id="${raw.client_msg_id}"]`)?.remove();
+      }
       this.renderSingleMessage(msgObj);
       this.updatePinnedBar();
       if (wasNearBottom) {
         this.scrollToBottom(true);
-        this.markVisibleAsRead();
+        if (!document.hidden) this.markVisibleAsRead();
       } else {
         this.unreadJumpBtn.classList.remove('hidden');
       }
@@ -386,8 +411,9 @@ export class ChatController {
     this.listEl.querySelector('.empty-chat-note')?.remove();
 
     const row = document.createElement('div');
-    row.className = `msg-row ${isOwn ? 'own' : ''} ${isSearchMatch ? 'search-match' : ''}`;
+    row.className = `msg-row ${isOwn ? 'own' : ''} ${isSearchMatch ? 'search-match' : ''} ${msg.isOptimistic ? 'sending' : ''}`;
     row.dataset.msgId = msg.id;
+    if (msg.client_msg_id) row.dataset.clientMsgId = msg.client_msg_id;
 
     if (!isOwn) {
       const senderEl = document.createElement('div');
@@ -437,9 +463,20 @@ export class ChatController {
         for (const att of msg.attachments) {
           const attWrap = document.createElement('div');
           attWrap.className = 'msg-attachment';
-          attWrap.innerHTML = '<div class="attachment-skeleton"><span class="btn-spinner"></span><span>Decrypting...</span></div>';
+          const localPrev = msg.client_msg_id ? this.localPreviewCache.get(msg.client_msg_id) : null;
+          if (localPrev) {
+            this.renderAttachmentElement(attWrap, localPrev.objectUrl, localPrev.mimeCategory, localPrev.name);
+            if (msg.isOptimistic) {
+              const badge = document.createElement('div');
+              badge.className = 'upload-progress-pill';
+              badge.innerHTML = '<span class="btn-spinner"></span><span>Encrypting & sending...</span>';
+              attWrap.appendChild(badge);
+            }
+          } else {
+            attWrap.innerHTML = '<div class="attachment-skeleton"><span class="btn-spinner"></span><span>Decrypting...</span></div>';
+            this.renderEncryptedAttachment(att, attWrap);
+          }
           bubble.appendChild(attWrap);
-          this.renderEncryptedAttachment(att, attWrap);
         }
       }
     }
@@ -474,10 +511,25 @@ export class ChatController {
 
     if (isOwn && !msg.is_deleted) {
       const receipt = document.createElement('span');
-      receipt.className = 'msg-receipt';
+      const deliveredToOthers = (msg.delivered_to || []).some((id) => id !== participant.id);
       const readByOthers = (msg.read_by || []).some((id) => id !== participant.id);
-      receipt.innerHTML = iconSvg(readByOthers ? 'check-check' : 'check');
-      receipt.title = readByOthers ? 'Read' : 'Delivered';
+      if (msg.isOptimistic) {
+        receipt.className = 'msg-receipt pending';
+        receipt.innerHTML = iconSvg('clock');
+        receipt.title = 'Sending...';
+      } else if (readByOthers) {
+        receipt.className = 'msg-receipt read';
+        receipt.innerHTML = iconSvg('check-check');
+        receipt.title = 'Seen';
+      } else if (deliveredToOthers) {
+        receipt.className = 'msg-receipt delivered';
+        receipt.innerHTML = iconSvg('check-check');
+        receipt.title = 'Delivered';
+      } else {
+        receipt.className = 'msg-receipt sent';
+        receipt.innerHTML = iconSvg('check');
+        receipt.title = 'Sent';
+      }
       footer.appendChild(receipt);
     }
     row.appendChild(footer);
@@ -554,30 +606,34 @@ export class ChatController {
         this.blobUrlCache.set(att.id, objectUrl);
       }
 
-      container.innerHTML = '';
-      if (att.mime_category === 'image') {
-        const img = document.createElement('img');
-        img.src = objectUrl;
-        img.alt = meta.name || 'Image attachment';
-        container.appendChild(img);
-      } else if (att.mime_category === 'video') {
-        const video = document.createElement('video');
-        video.src = objectUrl;
-        video.controls = true;
-        video.playsInline = true;
-        container.appendChild(video);
-      } else if (att.mime_category === 'audio') {
-        container.appendChild(this.buildVoicePlayer(objectUrl));
-      } else {
-        const link = document.createElement('a');
-        link.href = objectUrl;
-        link.download = meta.name || 'document';
-        link.className = 'msg-doc-link';
-        link.innerHTML = `${iconSvg('file')} <span>${escapeHtml(meta.name || 'Document')}</span>`;
-        container.appendChild(link);
-      }
+      this.renderAttachmentElement(container, objectUrl, att.mime_category, meta.name);
     } catch {
       container.textContent = '[Failed to decrypt attachment]';
+    }
+  }
+
+  renderAttachmentElement(container, objectUrl, mimeCategory, fileName = 'document') {
+    container.innerHTML = '';
+    if (mimeCategory === 'image') {
+      const img = document.createElement('img');
+      img.src = objectUrl;
+      img.alt = fileName || 'Image attachment';
+      container.appendChild(img);
+    } else if (mimeCategory === 'video') {
+      const video = document.createElement('video');
+      video.src = objectUrl;
+      video.controls = true;
+      video.playsInline = true;
+      container.appendChild(video);
+    } else if (mimeCategory === 'audio') {
+      container.appendChild(this.buildVoicePlayer(objectUrl));
+    } else {
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName || 'document';
+      link.className = 'msg-doc-link';
+      link.innerHTML = `${iconSvg('file')} <span>${escapeHtml(fileName || 'Document')}</span>`;
+      container.appendChild(link);
     }
   }
 
@@ -662,14 +718,48 @@ export class ChatController {
   }
 
   async handleFileUpload(file, forcedCategory = null) {
-    const { room, roomKey, deviceKeys } = this.getState();
+    const { room, roomKey, deviceKeys, participant } = this.getState();
     if (!room || !roomKey) return showToast('Encryption key not ready.');
 
     if (file.size > 15 * 1024 * 1024) {
       return showToast('File exceeds 15 MB limit.');
     }
 
-    showToast('Encrypting and uploading...');
+    let mimeCategory = forcedCategory || 'document';
+    if (!forcedCategory) {
+      if (file.type.startsWith('image/')) mimeCategory = 'image';
+      else if (file.type.startsWith('video/')) mimeCategory = 'video';
+      else if (file.type.startsWith('audio/')) mimeCategory = 'audio';
+    }
+
+    const clientMsgId = crypto.randomUUID();
+    const localUrl = URL.createObjectURL(file);
+    this.localPreviewCache.set(clientMsgId, {
+      objectUrl: localUrl,
+      mimeCategory,
+      name: file.name,
+    });
+
+    // Immediately show optimistic media bubble in chat (WhatsApp-style)
+    const optimisticMsg = {
+      id: `opt-${clientMsgId}`,
+      client_msg_id: clientMsgId,
+      room_id: room.id,
+      sender_participant_id: participant.id,
+      sender_name: participant.display_name,
+      message_type: mimeCategory === 'audio' ? 'voice' : 'file',
+      decryptedText: '',
+      attachments: [{ id: `opt-att-${clientMsgId}`, mime_category: mimeCategory }],
+      reactions: [],
+      delivered_to: [],
+      read_by: [],
+      created_at: new Date().toISOString(),
+      isOptimistic: true,
+    };
+    this.messages.push(optimisticMsg);
+    this.renderSingleMessage(optimisticMsg);
+    this.scrollToBottom(true);
+
     try {
       const arrayBuffer = await file.arrayBuffer();
       const { encryptedBlob, iv: fileIv } = await encryptBytes(roomKey, arrayBuffer);
@@ -678,13 +768,6 @@ export class ChatController {
         { name: file.name, mimeType: file.type, size: file.size },
         deviceKeys.ecdsaPair.privateKey
       );
-
-      let mimeCategory = forcedCategory || 'document';
-      if (!forcedCategory) {
-        if (file.type.startsWith('image/')) mimeCategory = 'image';
-        else if (file.type.startsWith('video/')) mimeCategory = 'video';
-        else if (file.type.startsWith('audio/')) mimeCategory = 'audio';
-      }
 
       const form = new FormData();
       form.append('file', encryptedBlob, 'encrypted.bin');
@@ -705,16 +788,20 @@ export class ChatController {
         deviceKeys.ecdsaPair.privateKey
       );
 
-      await emitWithAck('message:send', {
+      const ack = await emitWithAck('message:send', {
         roomId: room.id,
-        clientMsgId: crypto.randomUUID(),
+        clientMsgId,
         messageType: mimeCategory === 'audio' ? 'voice' : 'file',
         ciphertext,
         iv,
         signature,
         attachmentIds: [attachment.id],
       });
+      if (ack?.message) await this.ingestRawMessage(ack.message, true);
+      playMessageSentSound();
     } catch (err) {
+      this.messages = this.messages.filter((m) => m.client_msg_id !== clientMsgId);
+      this.listEl.querySelector(`[data-client-msg-id="${clientMsgId}"]`)?.remove();
       showToast(err.message || 'Upload failed.');
     }
   }
