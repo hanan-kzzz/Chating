@@ -482,52 +482,55 @@ export class ChatController {
     }
     row.appendChild(footer);
 
-    // Action bar (Reply, React, Edit, Delete)
+    // Action bar (Reaction Pill + Icon Command Pill)
     if (!msg.is_deleted) {
       const actions = document.createElement('div');
       actions.className = 'msg-actions-bar';
 
-      const replyBtn = document.createElement('button');
-      replyBtn.type = 'button';
-      replyBtn.className = 'msg-action-btn';
-      replyBtn.textContent = 'Reply';
-      replyBtn.addEventListener('click', () => this.setReplyContext(msg));
-      actions.appendChild(replyBtn);
-
+      const reactPill = document.createElement('div');
+      reactPill.className = 'msg-react-pill';
       for (const emoji of QUICK_REACTIONS) {
         const rBtn = document.createElement('button');
         rBtn.type = 'button';
-        rBtn.className = 'msg-action-btn';
+        rBtn.className = 'msg-react-btn';
         rBtn.textContent = emoji;
-        rBtn.addEventListener('click', () => this.toggleReaction(msg.id, emoji));
-        actions.appendChild(rBtn);
+        rBtn.title = `React ${emoji}`;
+        rBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          row.classList.remove('actions-open');
+          this.toggleReaction(msg.id, emoji);
+        });
+        reactPill.appendChild(rBtn);
       }
+      actions.appendChild(reactPill);
 
-      const pinBtn = document.createElement('button');
-      pinBtn.type = 'button';
-      pinBtn.className = 'msg-action-btn';
-      pinBtn.textContent = msg.is_pinned ? 'Unpin' : 'Pin';
-      pinBtn.addEventListener('click', () => this.togglePin(msg.id, !msg.is_pinned));
-      actions.appendChild(pinBtn);
+      const cmdPill = document.createElement('div');
+      cmdPill.className = 'msg-cmd-pill';
+
+      const makeCmd = (iconName, label, onClick, isDanger = false) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `msg-action-btn ${isDanger ? 'danger' : ''}`;
+        btn.innerHTML = `<span class="icon">${iconSvg(iconName)}</span><span>${label}</span>`;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          row.classList.remove('actions-open');
+          onClick();
+        });
+        return btn;
+      };
+
+      cmdPill.appendChild(makeCmd('corner-up-left', 'Reply', () => this.setReplyContext(msg)));
+      cmdPill.appendChild(makeCmd('pin', msg.is_pinned ? 'Unpin' : 'Pin', () => this.togglePin(msg.id, !msg.is_pinned)));
 
       if (isOwn && msg.message_type === 'text') {
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'msg-action-btn';
-        editBtn.textContent = 'Edit';
-        editBtn.addEventListener('click', () => this.setEditContext(msg));
-        actions.appendChild(editBtn);
+        cmdPill.appendChild(makeCmd('pencil', 'Edit', () => this.setEditContext(msg)));
       }
-
       if (isOwn || isOwner) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'msg-action-btn';
-        delBtn.textContent = 'Delete';
-        delBtn.addEventListener('click', () => this.deleteMessage(msg.id));
-        actions.appendChild(delBtn);
+        cmdPill.appendChild(makeCmd('trash-2', 'Delete', () => this.deleteMessage(msg.id), true));
       }
 
+      actions.appendChild(cmdPill);
       row.appendChild(actions);
     }
 

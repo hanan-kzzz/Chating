@@ -698,25 +698,73 @@ html, body {
 }
 .msg-actions-bar {
   display: none;
-  gap: 2px;
-  margin-top: 2px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  animation: qr-view-enter 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.msg-row.own .msg-actions-bar {
+  align-items: flex-end;
 }
 .msg-row:hover .msg-actions-bar,
 .msg-row:focus-within .msg-actions-bar,
 .msg-row.actions-open .msg-actions-bar {
+  display: flex;
+}
+.msg-react-pill,
+.msg-cmd-pill {
   display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-sm);
+}
+.msg-react-btn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.msg-react-btn:hover {
+  transform: scale(1.22);
+  background: var(--bg-subtle);
 }
 .msg-action-btn {
-  padding: 2px 6px;
-  font-size: 11px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 14px;
   color: var(--text-muted);
   cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
-.msg-action-btn:hover { color: var(--text); }
+.msg-action-btn .icon { width: 13px; height: 13px; }
+.msg-action-btn:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+.msg-action-btn.danger:hover {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
 
 /* Attachments in messages */
 .msg-attachment {
