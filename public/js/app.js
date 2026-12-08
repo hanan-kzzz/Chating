@@ -18,7 +18,7 @@ import {
 import { connectSocket, emitWithAck, getSocket } from './socket.js';
 import { ChatController } from './chat.js';
 import { WebRtcController } from './webrtc.js';
-import { renderIcons, showToast, openModal, closeModal, initCustomSelects, escapeHtml } from './ui.js';
+import { renderIcons, showToast, openModal, closeModal, initCustomSelects, escapeHtml, playNotificationChime } from './ui.js';
 import { generateQrSvg } from './qr.js';
 
 const state = {
@@ -55,9 +55,9 @@ function toggleTheme() {
   localStorage.setItem('quietroom_theme', next);
 }
 
-async function showBackgroundNotification(title, body) {
+async function showBackgroundNotification(title, body, roomId = null) {
   if (!document.hidden) return;
-  if (localStorage.getItem('quietroom_push_enabled') !== 'true') return;
+  if (localStorage.getItem('quietroom_push_enabled') === 'false') return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.ready;
@@ -66,7 +66,8 @@ async function showBackgroundNotification(title, body) {
         body,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
-        tag: 'quietroom-activity',
+        tag: roomId ? `quietroom-${roomId}` : 'quietroom-activity',
+        data: { roomId },
       });
     } else {
       new Notification(title, { body, icon: '/icons/icon-192.png' });
@@ -183,6 +184,11 @@ function ensureSocketConnected() {
   connectSocket({
     onConnect: async () => {
       setConnectionStatus('connected', '');
+      for (const entry of state.myRooms) {
+        if (!state.room || entry.room.id !== state.room.id) {
+          emitWithAck('room:join', { roomId: entry.room.id }).catch(() => {});
+        }
+      }
       if (state.room) {
         await joinSocketChannel(state.room.id);
       }
@@ -220,13 +226,20 @@ function ensureSocketConnected() {
             type: 'delivered',
           });
           if (state.participant && message.sender_participant_id !== state.participant.id) {
-            showBackgroundNotification(state.room.name, 'New encrypted message');
+            showBackgroundNotification(state.room.name, 'New encrypted message', state.room.id);
           }
         } else if (entry) {
           entry.unread = (entry.unread || 0) + 1;
           renderSidebarRooms();
           renderRecentRooms();
-          showBackgroundNotification(entry.room.name, 'New encrypted message');
+          if (entry.participant?.id !== message.sender_participant_id) {
+            playNotificationChime();
+            if (!document.hidden) {
+              showToast(`New message in ${entry.room.name}`);
+            } else {
+              showBackgroundNotification(entry.room.name, 'New encrypted message', entry.room.id);
+            }
+          }
         }
       },
       'message:updated': ({ message }) => {
@@ -871,7 +884,7 @@ function openSettingsModal() {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const isMuted = localStorage.getItem('quietroom_sound_muted') === 'true';
   const hideReads = localStorage.getItem('quietroom_hide_read_receipts') === 'true';
-  const pushOn = localStorage.getItem('quietroom_push_enabled') === 'true' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  const pushOn = localStorage.getItem('quietroom_push_enabled') !== 'false' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const installed = isStandalonePwa();
   const wrap = document.createElement('div');
   wrap.innerHTML = `
@@ -1231,6 +1244,9 @@ async function bootstrap() {
         })
       );
       renderRecentRooms();
+      if (state.myRooms.length > 0) {
+        ensureSocketConnected();
+      }
     } catch {
       // ignore invalid/expired session
     } finally {

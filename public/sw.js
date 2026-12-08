@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quietroom-shell-v16';
+const CACHE_NAME = 'quietroom-shell-v17';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -28,6 +28,18 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      if (clients.length > 0) {
+        return clients[0].focus();
+      }
+      return self.clients.openWindow('/');
+    })
   );
 });
 
