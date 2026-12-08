@@ -13,6 +13,7 @@ import {
   saveRoomKey,
   loadRoomKey,
   deleteRoomKey,
+  decryptMessage,
 } from './crypto.js';
 import { connectSocket, emitWithAck, getSocket } from './socket.js';
 import { ChatController } from './chat.js';
@@ -205,6 +206,12 @@ function ensureSocketConnected() {
         renderInfoPanel();
       },
       'message:new': async ({ message }) => {
+        const entry = state.myRooms.find((r) => r.room.id === message.room_id);
+        if (entry) {
+          const rk = state.room?.id === message.room_id ? state.roomKey : await loadRoomKey(message.room_id);
+          entry.lastPreview = await formatLastMessagePreview(message, rk);
+          entry.lastTime = message.created_at;
+        }
         if (state.room?.id === message.room_id) {
           await chat.ingestRawMessage(message, true);
           getSocket()?.emit('message:receipt', {
@@ -215,13 +222,11 @@ function ensureSocketConnected() {
           if (state.participant && message.sender_participant_id !== state.participant.id) {
             showBackgroundNotification(state.room.name, 'New encrypted message');
           }
-        } else {
-          const entry = state.myRooms.find((r) => r.room.id === message.room_id);
-          if (entry) {
-            entry.unread = (entry.unread || 0) + 1;
-            renderSidebarRooms();
-            showBackgroundNotification(entry.room.name, 'New encrypted message');
-          }
+        } else if (entry) {
+          entry.unread = (entry.unread || 0) + 1;
+          renderSidebarRooms();
+          renderRecentRooms();
+          showBackgroundNotification(entry.room.name, 'New encrypted message');
         }
       },
       'message:updated': ({ message }) => {
@@ -416,6 +421,32 @@ async function enterRoom(roomId) {
   }
 }
 
+async function formatLastMessagePreview(msg, roomKey) {
+  if (!msg) return 'No messages yet';
+  if (msg.is_deleted) return `${msg.sender_name}: Message deleted`;
+  if (msg.message_type === 'voice') return `${msg.sender_name}: Voice message`;
+  if (msg.message_type === 'file') return `${msg.sender_name}: Attachment`;
+  if (roomKey && msg.ciphertext && msg.iv) {
+    try {
+      const dec = await decryptMessage(roomKey, msg.ciphertext, msg.iv);
+      if (dec?.text) return `${msg.sender_name}: ${dec.text}`;
+    } catch {
+      // fall through
+    }
+  }
+  return `${msg.sender_name}: Encrypted message`;
+}
+
+function formatShortTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
 function renderSidebarRooms() {
   const list = document.getElementById('sidebar-room-list');
   list.innerHTML = '';
@@ -423,13 +454,18 @@ function renderSidebarRooms() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `sidebar-room-item ${state.room?.id === entry.room.id ? 'active' : ''}`;
-    btn.innerHTML = `<span class="truncate">${escapeHtml(entry.room.name)}</span>`;
-    if (entry.unread > 0) {
-      const badge = document.createElement('span');
-      badge.className = 'unread-dot';
-      badge.textContent = String(entry.unread);
-      btn.appendChild(badge);
-    }
+    btn.innerHTML = `
+      <div class="room-item-col">
+        <div class="room-item-top">
+          <span class="truncate">${escapeHtml(entry.room.name)}</span>
+          <span class="room-item-time">${escapeHtml(formatShortTime(entry.lastTime))}</span>
+        </div>
+        <div class="room-item-bottom">
+          <span class="room-item-preview truncate">${escapeHtml(entry.lastPreview || entry.room.roomCode)}</span>
+          ${entry.unread > 0 ? `<span class="unread-dot">${entry.unread}</span>` : ''}
+        </div>
+      </div>
+    `;
     btn.addEventListener('click', () => enterRoom(entry.room.id));
     list.appendChild(btn);
   }
@@ -448,7 +484,21 @@ function renderRecentRooms() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'recent-room-btn';
-    btn.innerHTML = `<span class="truncate">${escapeHtml(entry.room.name)}</span><span class="muted-text">${escapeHtml(entry.room.roomCode)}</span>`;
+    btn.innerHTML = `
+      <div class="room-item-col">
+        <div class="room-item-top">
+          <span class="room-item-name truncate">${escapeHtml(entry.room.name)}</span>
+          <span class="room-item-time">${escapeHtml(formatShortTime(entry.lastTime || entry.room.createdAt))}</span>
+        </div>
+        <div class="room-item-bottom">
+          <span class="room-item-preview truncate">${escapeHtml(entry.lastPreview || 'No messages yet')}</span>
+          <div class="room-item-badges">
+            ${entry.unread > 0 ? `<span class="unread-dot">${entry.unread}</span>` : ''}
+            <span class="room-item-code">${escapeHtml(entry.room.roomCode)}</span>
+          </div>
+        </div>
+      </div>
+    `;
     btn.addEventListener('click', () => enterRoom(entry.room.id));
     list.appendChild(btn);
   }
@@ -1168,7 +1218,18 @@ async function bootstrap() {
     recentSkel?.classList.remove('hidden');
     try {
       const { rooms } = await apiFetch('/api/rooms/mine');
-      state.myRooms = (rooms || []).map((r) => ({ ...r, unread: 0 }));
+      state.myRooms = await Promise.all(
+        (rooms || []).map(async (r) => {
+          const rk = await loadRoomKey(r.room.id);
+          const lastPreview = await formatLastMessagePreview(r.lastMessage, rk);
+          return {
+            ...r,
+            unread: r.unreadCount || 0,
+            lastPreview,
+            lastTime: r.lastMessage?.created_at || r.room.createdAt,
+          };
+        })
+      );
       renderRecentRooms();
     } catch {
       // ignore invalid/expired session

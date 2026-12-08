@@ -377,20 +377,42 @@ function createRoomsRouter(io) {
 
   /**
    * GET /api/rooms/mine
-   * List rooms the current guest session is an active participant of.
+   * List rooms the current guest session is an active participant of,
+   * including encrypted last message metadata and unread count.
    */
   router.get('/mine', apiLimiter, requireSession, async (req, res, next) => {
     try {
       const db = getDb();
       const entries = await db.listRoomsForSession(req.session.id);
       const valid = [];
-      for (const { participant, room } of entries) {
-        if (await checkAndExpireRoom(db, room)) continue;
-        valid.push({
-          room: sanitizeRoomForClient(room),
-          participant,
-        });
-      }
+      await Promise.all(
+        entries.map(async ({ participant, room }) => {
+          if (await checkAndExpireRoom(db, room)) return;
+          const [recentMsgs, activeParticipants] = await Promise.all([
+            db.listMessages(room.id, { limit: 30 }),
+            db.listActiveParticipants(room.id),
+          ]);
+          const unreadCount = recentMsgs.filter(
+            (m) =>
+              !m.is_deleted &&
+              m.sender_participant_id !== participant.id &&
+              !(Array.isArray(m.read_by) && m.read_by.includes(participant.id))
+          ).length;
+          const lastMessage = recentMsgs.length > 0 ? recentMsgs[recentMsgs.length - 1] : null;
+          valid.push({
+            room: sanitizeRoomForClient(room),
+            participant,
+            unreadCount,
+            lastMessage,
+            participantCount: activeParticipants.length,
+          });
+        })
+      );
+      valid.sort((a, b) => {
+        const ta = Date.parse(a.lastMessage?.created_at || a.room.createdAt);
+        const tb = Date.parse(b.lastMessage?.created_at || b.room.createdAt);
+        return tb - ta;
+      });
       return res.json({ rooms: valid });
     } catch (err) {
       next(err);
