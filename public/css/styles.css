@@ -1035,6 +1035,70 @@ html, body {
   background: rgba(0, 0, 0, 0.65);
   font-size: 12px;
 }
+.call-avatar {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #27272c;
+  color: #f4f4f6;
+  font-size: 24px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Custom Sleek Voice Message Player */
+.voice-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 210px;
+  max-width: 260px;
+  padding: 4px 2px;
+}
+.voice-play-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.voice-play-btn .icon { width: 15px; height: 15px; }
+.voice-track-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.voice-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.28);
+  cursor: pointer;
+  overflow: hidden;
+}
+.voice-track-fill {
+  height: 100%;
+  width: 0%;
+  background: currentColor;
+  border-radius: 3px;
+  transition: width 0.08s linear;
+}
+.voice-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.78;
+}
 .call-controls {
   display: flex;
   align-items: center;

@@ -9,7 +9,7 @@ import {
   encryptBytes,
   decryptBytes,
 } from './crypto.js';
-import { iconSvg, escapeHtml, formatMessageHtml, playNotificationChime, showToast } from './ui.js';
+import { iconSvg, escapeHtml, formatMessageHtml, playNotificationChime, playMessageSentSound, showToast } from './ui.js';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🎉'];
 const COMPOSER_EMOJIS = [
@@ -564,10 +564,7 @@ export class ChatController {
         video.playsInline = true;
         container.appendChild(video);
       } else if (att.mime_category === 'audio') {
-        const audio = document.createElement('audio');
-        audio.src = objectUrl;
-        audio.controls = true;
-        container.appendChild(audio);
+        container.appendChild(this.buildVoicePlayer(objectUrl));
       } else {
         const link = document.createElement('a');
         link.href = objectUrl;
@@ -654,6 +651,7 @@ export class ChatController {
           replyToId,
           disappearAfterSeconds: this.disappearAfterSeconds || null,
         });
+        playMessageSentSound();
       }
     } catch (err) {
       showToast(err.message || 'Failed to send message.');
@@ -697,7 +695,7 @@ export class ChatController {
         body: form,
       }, 60000);
 
-      const label = mimeCategory === 'audio' ? 'Voice message' : '';
+      const label = '';
       const { ciphertext, iv, signature } = await encryptMessage(
         roomKey,
         { text: label, ts: Date.now() },
@@ -716,6 +714,77 @@ export class ChatController {
     } catch (err) {
       showToast(err.message || 'Upload failed.');
     }
+  }
+
+  buildVoicePlayer(srcUrl) {
+    const audio = new Audio(srcUrl);
+    const wrap = document.createElement('div');
+    wrap.className = 'voice-player';
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'voice-play-btn';
+    playBtn.setAttribute('aria-label', 'Play voice message');
+    playBtn.innerHTML = `<span class="icon">${iconSvg('play')}</span>`;
+
+    const trackWrap = document.createElement('div');
+    trackWrap.className = 'voice-track-wrap';
+
+    const track = document.createElement('div');
+    track.className = 'voice-track';
+    const fill = document.createElement('div');
+    fill.className = 'voice-track-fill';
+    track.appendChild(fill);
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'voice-time';
+    timeEl.textContent = '0:00';
+
+    const fmt = (sec) => {
+      if (!Number.isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = String(Math.floor(sec % 60)).padStart(2, '0');
+      return `${m}:${s}`;
+    };
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(audio.duration)) timeEl.textContent = fmt(audio.duration);
+    });
+    audio.addEventListener('timeupdate', () => {
+      const pct = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
+      fill.style.width = `${Math.min(100, pct)}%`;
+      timeEl.textContent = fmt(audio.currentTime);
+    });
+    audio.addEventListener('ended', () => {
+      playBtn.innerHTML = `<span class="icon">${iconSvg('play')}</span>`;
+      fill.style.width = '0%';
+      timeEl.textContent = fmt(audio.duration);
+    });
+
+    playBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (audio.paused) {
+        audio.play().catch(() => {});
+        playBtn.innerHTML = `<span class="icon">${iconSvg('pause')}</span>`;
+      } else {
+        audio.pause();
+        playBtn.innerHTML = `<span class="icon">${iconSvg('play')}</span>`;
+      }
+    });
+
+    track.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const rect = track.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      audio.currentTime = ratio * audio.duration;
+    });
+
+    trackWrap.appendChild(track);
+    trackWrap.appendChild(timeEl);
+    wrap.appendChild(playBtn);
+    wrap.appendChild(trackWrap);
+    return wrap;
   }
 
   async startVoiceRecording() {

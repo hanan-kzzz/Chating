@@ -2,7 +2,7 @@
 
 import { apiFetch } from './api.js';
 import { getSocket, emitWithAck } from './socket.js';
-import { iconSvg, showToast } from './ui.js';
+import { iconSvg, showToast, startRingtone, stopRingtone, playCallConnectSound, playCallEndSound } from './ui.js';
 
 export class WebRtcController {
   constructor({ getState }) {
@@ -44,10 +44,12 @@ export class WebRtcController {
       if (this.pendingIncoming) this.acceptCall(this.pendingIncoming);
     });
     document.getElementById('btn-accept-call').addEventListener('click', () => {
+      stopRingtone();
       this.incomingModal.classList.add('hidden');
       if (this.pendingIncoming) this.acceptCall(this.pendingIncoming);
     });
     document.getElementById('btn-decline-call').addEventListener('click', () => {
+      stopRingtone();
       this.incomingModal.classList.add('hidden');
       if (this.pendingIncoming) {
         const { room } = this.getState();
@@ -123,6 +125,7 @@ export class WebRtcController {
     this.incomingModal.classList.remove('hidden');
     this.bannerLabel.textContent = `${call.call_type === 'video' ? 'Video' : 'Voice'} call in progress`;
     this.banner.classList.remove('hidden');
+    startRingtone();
   }
 
   syncActiveCallBanner(call) {
@@ -151,6 +154,8 @@ export class WebRtcController {
   }
 
   enterCallOverlay(call, roomName) {
+    stopRingtone();
+    playCallConnectSound();
     this.activeCall = call;
     this.pendingIncoming = null;
     this.banner.classList.add('hidden');
@@ -171,7 +176,7 @@ export class WebRtcController {
 
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const remoteStream = new MediaStream();
-    const peerEntry = { pc, stream: remoteStream, displayName };
+    const peerEntry = { pc, stream: remoteStream, displayName, pendingCandidates: [], iceState: 'connecting' };
     this.peers.set(peerId, peerEntry);
 
     if (this.localStream) {
@@ -192,20 +197,37 @@ export class WebRtcController {
     };
 
     pc.ontrack = (event) => {
-      event.streams[0]?.getTracks().forEach((t) => remoteStream.addTrack(t));
+      const tracks = event.streams?.[0]?.getTracks() || [event.track];
+      for (const t of tracks) {
+        if (t && !remoteStream.getTracks().some((existing) => existing.id === t.id)) {
+          remoteStream.addTrack(t);
+          t.onunmute = () => this.renderTiles();
+          t.onended = () => this.renderTiles();
+        }
+      }
       this.renderTiles();
     };
 
     pc.oniceconnectionstatechange = () => {
+      peerEntry.iceState = pc.iceConnectionState;
       if (pc.iceConnectionState === 'failed') {
         pc.restartIce?.();
       } else if (pc.iceConnectionState === 'closed') {
         this.removePeer(peerId);
+        return;
       }
+      this.renderTiles();
     };
 
     this.renderTiles();
     return peerEntry;
+  }
+
+  async flushPendingCandidates(peer) {
+    while (peer.pendingCandidates.length > 0) {
+      const cand = peer.pendingCandidates.shift();
+      await peer.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+    }
   }
 
   async onParticipantJoined({ participantId, displayName }) {
@@ -228,6 +250,7 @@ export class WebRtcController {
 
     if (signal.type === 'offer') {
       await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+      await this.flushPendingCandidates(peer);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       const { room } = this.getState();
@@ -238,8 +261,13 @@ export class WebRtcController {
       });
     } else if (signal.type === 'answer') {
       await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+      await this.flushPendingCandidates(peer);
     } else if (signal.type === 'ice-candidate' && signal.candidate) {
-      await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)).catch(() => {});
+      if (pc.remoteDescription && pc.remoteDescription.type) {
+        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate)).catch(() => {});
+      } else {
+        peer.pendingCandidates.push(signal.candidate);
+      }
     }
   }
 
@@ -253,10 +281,12 @@ export class WebRtcController {
   }
 
   onCallEnded() {
+    stopRingtone();
     this.pendingIncoming = null;
     this.incomingModal.classList.add('hidden');
     this.banner.classList.add('hidden');
     if (this.activeCall) {
+      playCallEndSound();
       showToast('Call ended.');
       this.cleanupCall();
     }
@@ -280,8 +310,16 @@ export class WebRtcController {
         const camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: this.facingMode } });
         const track = camStream.getVideoTracks()[0];
         this.localStream.addTrack(track);
-        for (const { pc } of this.peers.values()) {
+        const { room } = this.getState();
+        for (const [peerId, { pc }] of this.peers.entries()) {
           pc.addTrack(track, this.localStream);
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          getSocket()?.emit('call:signal', {
+            roomId: room.id,
+            toParticipantId: peerId,
+            signal: { type: 'offer', sdp: pc.localDescription },
+          });
         }
         this.isCameraOff = false;
       } catch {
@@ -358,12 +396,23 @@ export class WebRtcController {
     // Local tile
     const localTile = document.createElement('div');
     localTile.className = 'call-tile';
-    const localVideo = document.createElement('video');
-    localVideo.autoplay = true;
-    localVideo.muted = true;
-    localVideo.playsInline = true;
-    localVideo.srcObject = this.screenStream || this.localStream;
-    localTile.appendChild(localVideo);
+    const localStreamToShow = this.screenStream || this.localStream;
+    const hasLocalVideo = localStreamToShow && localStreamToShow.getVideoTracks().some((t) => t.enabled);
+
+    if (hasLocalVideo) {
+      const localVideo = document.createElement('video');
+      localVideo.autoplay = true;
+      localVideo.muted = true;
+      localVideo.playsInline = true;
+      localVideo.srcObject = localStreamToShow;
+      localVideo.play().catch(() => {});
+      localTile.appendChild(localVideo);
+    } else {
+      const avatar = document.createElement('div');
+      avatar.className = 'call-avatar';
+      avatar.textContent = (participant?.display_name || 'Y').slice(0, 1).toUpperCase();
+      localTile.appendChild(avatar);
+    }
 
     const localLabel = document.createElement('div');
     localLabel.className = 'call-tile-label';
@@ -379,19 +428,33 @@ export class WebRtcController {
       video.autoplay = true;
       video.playsInline = true;
       video.srcObject = peer.stream;
+      video.play().catch(() => {});
       tile.appendChild(video);
+
+      const hasRemoteVideo = peer.stream.getVideoTracks().length > 0;
+      if (!hasRemoteVideo) {
+        const avatar = document.createElement('div');
+        avatar.className = 'call-avatar';
+        avatar.textContent = (peer.displayName || 'P').slice(0, 1).toUpperCase();
+        tile.appendChild(avatar);
+      }
 
       const label = document.createElement('div');
       label.className = 'call-tile-label';
-      label.textContent = peer.displayName || 'Participant';
+      const stateSuffix = peer.iceState === 'connected' || peer.iceState === 'completed'
+        ? ''
+        : ` · ${peer.iceState === 'failed' ? 'Connection failed' : 'Connecting...'}`;
+      label.textContent = `${peer.displayName || 'Participant'}${stateSuffix}`;
       tile.appendChild(label);
       this.gridEl.appendChild(tile);
     }
   }
 
   leaveCall() {
+    stopRingtone();
     const { room } = this.getState();
     if (this.activeCall && room) {
+      playCallEndSound();
       getSocket()?.emit('call:leave', { roomId: room.id, callId: this.activeCall.id });
     }
     this.cleanupCall();

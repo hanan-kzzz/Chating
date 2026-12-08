@@ -40,6 +40,8 @@ const ICONS = {
   'file-down': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
   'camera': '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   'more-vertical': '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>',
+  'play': '<polygon points="6 3 20 12 6 21 6 3"/>',
+  'pause': '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
 };
 
 export function iconSvg(name) {
@@ -147,25 +149,60 @@ export function formatMessageHtml(rawText) {
 /**
  * Plays a subtle synthesized chime using Web Audio API unless muted.
  */
-export function playNotificationChime() {
+function playTone(freqs, duration = 0.14, gainVal = 0.06, type = 'sine') {
   if (localStorage.getItem('quietroom_sound_muted') === 'true') return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.09); // A5
-    gain.gain.setValueAtTime(0.06, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.26);
-    setTimeout(() => ctx.close().catch(() => {}), 350);
+    const now = ctx.currentTime;
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      const start = now + idx * (duration * 0.75);
+      osc.frequency.setValueAtTime(f, start);
+      gain.gain.setValueAtTime(gainVal, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), (freqs.length * duration + 0.3) * 1000);
   } catch {
     // ignore audio context restrictions
+  }
+}
+
+export function playNotificationChime() {
+  playTone([587.33, 880], 0.14, 0.06);
+}
+
+export function playMessageSentSound() {
+  playTone([520], 0.06, 0.03);
+}
+
+export function playCallConnectSound() {
+  playTone([440, 554.37, 659.25], 0.11, 0.05);
+}
+
+export function playCallEndSound() {
+  playTone([493.88, 349.23], 0.13, 0.05);
+}
+
+let ringtoneTimer = null;
+
+export function startRingtone() {
+  stopRingtone();
+  const ringOnce = () => playTone([523.25, 659.25, 523.25, 659.25], 0.16, 0.07);
+  ringOnce();
+  ringtoneTimer = setInterval(ringOnce, 2000);
+}
+
+export function stopRingtone() {
+  if (ringtoneTimer) {
+    clearInterval(ringtoneTimer);
+    ringtoneTimer = null;
   }
 }
