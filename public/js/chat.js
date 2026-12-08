@@ -481,6 +481,39 @@ export class ChatController {
       }
     }
 
+    // Footer: timestamp + edited + receipts inside bottom-right of bubble
+    const footer = document.createElement('div');
+    footer.className = 'msg-footer';
+    const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const metaSpan = document.createElement('span');
+    metaSpan.textContent = `${time}${msg.is_edited && !msg.is_deleted ? ' · edited' : ''}${msg.disappear_at ? ' · ephemeral' : ''}${msg.is_pinned ? ' · pinned' : ''}`;
+    footer.appendChild(metaSpan);
+
+    if (isOwn && !msg.is_deleted) {
+      const receipt = document.createElement('span');
+      const deliveredToOthers = (msg.delivered_to || []).some((id) => id !== participant.id);
+      const readByOthers = (msg.read_by || []).some((id) => id !== participant.id);
+      if (msg.isOptimistic) {
+        receipt.className = 'msg-receipt icon pending';
+        receipt.innerHTML = iconSvg('clock');
+        receipt.title = 'Sending...';
+      } else if (readByOthers) {
+        receipt.className = 'msg-receipt icon read';
+        receipt.innerHTML = iconSvg('check-check');
+        receipt.title = 'Seen';
+      } else if (deliveredToOthers) {
+        receipt.className = 'msg-receipt icon delivered';
+        receipt.innerHTML = iconSvg('check-check');
+        receipt.title = 'Delivered';
+      } else {
+        receipt.className = 'msg-receipt icon sent';
+        receipt.innerHTML = iconSvg('check');
+        receipt.title = 'Sent';
+      }
+      footer.appendChild(receipt);
+    }
+    bubble.appendChild(footer);
+
     row.appendChild(bubble);
 
     // Reactions
@@ -502,37 +535,6 @@ export class ChatController {
       }
       row.appendChild(reactBar);
     }
-
-    // Footer: timestamp + edited + receipts
-    const footer = document.createElement('div');
-    footer.className = 'msg-footer';
-    const time = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    footer.textContent = `${time}${msg.is_edited && !msg.is_deleted ? ' · edited' : ''}${msg.disappear_at ? ' · ephemeral' : ''}${msg.is_pinned ? ' · pinned' : ''}`;
-
-    if (isOwn && !msg.is_deleted) {
-      const receipt = document.createElement('span');
-      const deliveredToOthers = (msg.delivered_to || []).some((id) => id !== participant.id);
-      const readByOthers = (msg.read_by || []).some((id) => id !== participant.id);
-      if (msg.isOptimistic) {
-        receipt.className = 'msg-receipt pending';
-        receipt.innerHTML = iconSvg('clock');
-        receipt.title = 'Sending...';
-      } else if (readByOthers) {
-        receipt.className = 'msg-receipt read';
-        receipt.innerHTML = iconSvg('check-check');
-        receipt.title = 'Seen';
-      } else if (deliveredToOthers) {
-        receipt.className = 'msg-receipt delivered';
-        receipt.innerHTML = iconSvg('check-check');
-        receipt.title = 'Delivered';
-      } else {
-        receipt.className = 'msg-receipt sent';
-        receipt.innerHTML = iconSvg('check');
-        receipt.title = 'Sent';
-      }
-      footer.appendChild(receipt);
-    }
-    row.appendChild(footer);
 
     // Action bar (Reaction Pill + Icon Command Pill)
     if (!msg.is_deleted) {
