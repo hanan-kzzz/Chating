@@ -18,6 +18,7 @@ const createIceRouter = require('./routes/ice');
 
 function createAppServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const server = http.createServer(app);
 
   const io = new Server(server, {
@@ -84,9 +85,19 @@ function createAppServer() {
   // Error handler
   app.use((err, req, res, _next) => {
     const status = err.status || 500;
-    const message = config.nodeEnv === 'production' && status === 500
+    let message = config.nodeEnv === 'production' && status === 500
       ? 'Internal server error.'
       : err.message || 'Internal server error.';
+
+    // Surface safe, actionable diagnostics for common Supabase setup issues
+    const code = err.code || '';
+    const rawMsg = String(err.message || '');
+    if (code === '42P01' || code === 'PGRST205' || rawMsg.includes('Could not find the table')) {
+      message = 'Database tables are not initialized. Please run supabase/migrations/001_initial_schema.sql in Supabase SQL Editor.';
+    } else if (rawMsg.includes('Invalid API key') || rawMsg.includes('JWT') || code === 'PGRST301') {
+      message = 'Supabase authentication failed. Verify SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Render.';
+    }
+
     if (status === 500) {
       console.error('[Server Error]', err);
     }
