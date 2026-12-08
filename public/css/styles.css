@@ -809,9 +809,10 @@ html, body {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: flex-end;
+  flex-direction: row;
+  align-items: center;
   gap: 2px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   border-radius: 24px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
@@ -853,9 +854,10 @@ html, body {
 .composer-circle-btn {
   width: 44px;
   height: 44px;
+  min-width: 44px;
   min-height: 44px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 50% !important;
   flex-shrink: 0;
 }
 .popover-menu-down {
@@ -1235,4 +1237,10 @@ html, body {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     max-width: 100%;
   }
+}
+
+@media (max-width: 420px) {
+  .chat-header { padding: 8px; gap: 4px; }
+  .chat-header .btn-icon { width: 32px; height: 32px; }
+  .badge-e2ee span:last-child { display: none; }
 }

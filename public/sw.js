@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quietroom-shell-v5';
+const CACHE_NAME = 'quietroom-shell-v6';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -42,30 +42,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigation, cache-first for static shell assets
-  if (event.request.mode === 'navigate') {
+  // Network-first for HTML, CSS, and JS so updates apply immediately when online
+  if (event.request.mode === 'navigate' || url.origin === self.location.origin) {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('/index.html')))
     );
-    return;
   }
-
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((res) => {
-        if (res.ok && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return res;
-      });
-    })
-  );
 });
