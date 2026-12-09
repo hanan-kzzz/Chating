@@ -5,18 +5,18 @@
   --bg-subtle: #f5f5f7;
   --bg-elevated: #ffffff;
   --border: #e4e4e7;
-  --text: #111113;
+  --text: #0a0a0c;
   --text-muted: #686870;
-  --accent: #3d5a73;
-  --accent-hover: #2f475c;
+  --accent: #65a30d;
+  --accent-hover: #4d7c0f;
   --accent-contrast: #ffffff;
-  --bubble-own: #111113;
+  --bubble-own: #0a0a0c;
   --bubble-own-text: #ffffff;
   --bubble-peer: #f2f2f5;
-  --bubble-peer-text: #111113;
+  --bubble-peer-text: #0a0a0c;
   --danger: #b91c1c;
   --danger-bg: #fef2f2;
-  --success: #15803d;
+  --success: #65a30d;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -28,24 +28,24 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0c0c0e;
-  --bg-subtle: #16161a;
-  --bg-elevated: #18181c;
-  --border: #27272c;
-  --text: #f4f4f6;
-  --text-muted: #9898a3;
-  --accent: #5d82a3;
-  --accent-hover: #7196b8;
-  --accent-contrast: #ffffff;
-  --bubble-own: #27272e;
-  --bubble-own-text: #f4f4f6;
-  --bubble-peer: #16161a;
-  --bubble-peer-text: #f4f4f6;
+  --bg: #000000;
+  --bg-subtle: #0e0e11;
+  --bg-elevated: #141418;
+  --border: #232329;
+  --text: #ffffff;
+  --text-muted: #9a9aa6;
+  --accent: #8de600;
+  --accent-hover: #a2f518;
+  --accent-contrast: #000000;
+  --bubble-own: #1b260c;
+  --bubble-own-text: #ffffff;
+  --bubble-peer: #141418;
+  --bubble-peer-text: #ffffff;
   --danger: #ef4444;
   --danger-bg: #2a1215;
-  --success: #22c55e;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --success: #8de600;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 *, *::before, *::after {
@@ -244,10 +244,11 @@ html, body {
 .btn:active:not(:disabled) { transform: scale(0.97); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 600;
 }
-.btn-primary:hover:not(:disabled) { opacity: 0.88; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-secondary {
   background: var(--bg-subtle);
   color: var(--text);
@@ -1445,14 +1446,14 @@ html, body {
   line-height: 1;
 }
 .view-once-toggle.active {
-  color: #38bdf8 !important;
-  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent) !important;
+  background: rgba(141, 230, 0, 0.14);
 }
 .view-once-toggle.active .view-once-badge {
   border-style: solid;
-  background: #38bdf8;
-  color: #0c0c0e;
-  border-color: #38bdf8;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
 }
 .view-once-pill {
   display: inline-flex;

@@ -8,8 +8,8 @@
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "portrait-primary",
-  "background_color": "#111113",
-  "theme_color": "#111113",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "categories": ["communication", "social"],
   "icons": [
     {
