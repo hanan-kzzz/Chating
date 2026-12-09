@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quietroom-shell-v25';
+const CACHE_NAME = 'quietroom-shell-v26';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -12,6 +12,7 @@ const SHELL_ASSETS = [
   '/js/webrtc.js',
   '/js/ui.js',
   '/js/qr.js',
+  '/icons/logo.jpg',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

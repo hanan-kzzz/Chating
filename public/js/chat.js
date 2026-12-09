@@ -889,16 +889,48 @@ export class ChatController {
     const text = this.inputEl.value.trim();
     if (!text) return;
 
-    const { room, roomKey, deviceKeys } = this.getState();
+    const { room, roomKey, deviceKeys, participant } = this.getState();
     if (!room || !roomKey) {
       showToast('Encryption key not ready yet.');
       return;
     }
 
+    const isEditing = Boolean(this.editingMessage);
+    const editMsgId = this.editingMessage?.id || null;
+    const replyToId = this.replyTo?.id || null;
+    const disappearSecs = this.disappearAfterSeconds || null;
+
     this.inputEl.value = '';
     this.autoResizeInput();
     this.updateActionButton();
     this.stopTypingNow();
+    this.clearContext();
+
+    let clientMsgId = null;
+    if (!isEditing) {
+      clientMsgId = crypto.randomUUID();
+      const optimisticMsg = {
+        id: `opt-${clientMsgId}`,
+        client_msg_id: clientMsgId,
+        room_id: room.id,
+        sender_participant_id: participant.id,
+        sender_name: participant.display_name,
+        message_type: 'text',
+        decryptedText: text,
+        reply_to_id: replyToId,
+        attachments: [],
+        reactions: [],
+        delivered_to: [],
+        read_by: [],
+        disappear_at: disappearSecs ? new Date(Date.now() + disappearSecs * 1000).toISOString() : null,
+        created_at: new Date().toISOString(),
+        isOptimistic: true,
+      };
+      this.messages.push(optimisticMsg);
+      this.renderSingleMessage(optimisticMsg);
+      this.scrollToBottom(true);
+      playMessageSentSound();
+    }
 
     try {
       const { ciphertext, iv, signature } = await encryptMessage(
@@ -907,21 +939,16 @@ export class ChatController {
         deviceKeys.ecdsaPair.privateKey
       );
 
-      if (this.editingMessage) {
-        const msgId = this.editingMessage.id;
-        this.clearContext();
+      if (isEditing) {
         await emitWithAck('message:edit', {
           roomId: room.id,
-          messageId: msgId,
+          messageId: editMsgId,
           ciphertext,
           iv,
           signature,
         });
       } else {
-        const replyToId = this.replyTo?.id || null;
-        this.clearContext();
-        const clientMsgId = crypto.randomUUID();
-        await emitWithAck('message:send', {
+        const ack = await emitWithAck('message:send', {
           roomId: room.id,
           clientMsgId,
           messageType: 'text',
@@ -929,11 +956,15 @@ export class ChatController {
           iv,
           signature,
           replyToId,
-          disappearAfterSeconds: this.disappearAfterSeconds || null,
+          disappearAfterSeconds: disappearSecs,
         });
-        playMessageSentSound();
+        if (ack?.message) await this.ingestRawMessage(ack.message, true);
       }
     } catch (err) {
+      if (clientMsgId) {
+        this.messages = this.messages.filter((m) => m.client_msg_id !== clientMsgId);
+        this.listEl.querySelector(`[data-client-msg-id="${clientMsgId}"]`)?.remove();
+      }
       showToast(err.message || 'Failed to send message.');
     }
   }
