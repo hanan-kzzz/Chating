@@ -130,7 +130,8 @@ html, body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: scale(1.42);
+  transform: scale(1.85);
+  transform-origin: 50% 51%;
   display: block;
 }
 .splash-title {
@@ -346,7 +347,8 @@ html, body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: scale(1.42);
+  transform: scale(1.85);
+  transform-origin: 50% 51%;
   display: block;
 }
 .brand-title,
