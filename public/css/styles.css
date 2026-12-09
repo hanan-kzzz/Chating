@@ -325,6 +325,7 @@ html, body {
 }
 .brand-mark img {
   border-radius: 14px;
+  border: 1px solid var(--border);
   display: block;
 }
 .brand-title {
