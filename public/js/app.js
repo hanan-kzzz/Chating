@@ -1289,7 +1289,23 @@ async function bootstrap() {
   initJoinRoom();
   initOwnerControls();
 
-  // Load existing rooms if session exists
+  // Deep link (?invite=... or ?code=...)
+  const params = new URLSearchParams(window.location.search);
+  const inviteParam = params.get('invite');
+  const codeParam = params.get('code');
+  if (inviteParam || codeParam) {
+    document.getElementById('join-room-input').value = inviteParam || codeParam;
+    showView('view-join');
+  }
+
+  // Dismiss boot splash immediately once device keys are ready (don't block on network)
+  const splash = document.getElementById('app-splash');
+  if (splash) {
+    splash.classList.add('fade-out');
+    setTimeout(() => splash.remove(), 250);
+  }
+
+  // Load existing rooms in background with skeleton
   const recentSkel = document.getElementById('home-recent-skeleton');
   if (getStoredSessionToken()) {
     recentSkel?.classList.remove('hidden');
@@ -1319,22 +1335,6 @@ async function bootstrap() {
     } finally {
       recentSkel?.classList.add('hidden');
     }
-  }
-
-  // Deep link (?invite=... or ?code=...)
-  const params = new URLSearchParams(window.location.search);
-  const inviteParam = params.get('invite');
-  const codeParam = params.get('code');
-  if (inviteParam || codeParam) {
-    document.getElementById('join-room-input').value = inviteParam || codeParam;
-    showView('view-join');
-  }
-
-  // Dismiss boot splash screen smoothly
-  const splash = document.getElementById('app-splash');
-  if (splash) {
-    splash.classList.add('fade-out');
-    setTimeout(() => splash.remove(), 300);
   }
 }
 

@@ -200,13 +200,14 @@ function createRoomsRouter(io) {
         expiresAt = new Date(Date.now() + mins * 60 * 1000).toISOString();
       }
 
-      const { session, sessionToken } = await resolveOrCreateSession(req, cleanDisplayName, {
-        identityPublicKey,
-        ecdhPublicKey,
-        keyFingerprint,
-      });
-
-      const { hash: passcodeHash, salt: passcodeSalt } = await hashPasscode(passcodeVerifier);
+      const [{ session, sessionToken }, { hash: passcodeHash, salt: passcodeSalt }] = await Promise.all([
+        resolveOrCreateSession(req, cleanDisplayName, {
+          identityPublicKey,
+          ecdhPublicKey,
+          keyFingerprint,
+        }),
+        hashPasscode(passcodeVerifier),
+      ]);
 
       // Generate unique room_code
       let roomCode = generateRoomCode();

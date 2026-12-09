@@ -490,19 +490,22 @@ export class ChatController {
   renderAllMessages() {
     this.listEl.querySelectorAll('.msg-row, .empty-chat-note').forEach((el) => el.remove());
     let matchCount = 0;
+    const frag = document.createDocumentFragment();
 
     if (this.messages.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'msg-row system empty-chat-note';
       empty.textContent = 'Messages in this room are end-to-end encrypted.';
-      this.listEl.appendChild(empty);
+      frag.appendChild(empty);
     } else {
       for (const msg of this.messages) {
         const isMatch = this.searchQuery && !msg.is_deleted && msg.decryptedText.toLowerCase().includes(this.searchQuery);
         if (isMatch) matchCount++;
-        this.renderSingleMessage(msg, isMatch);
+        const row = this.buildMessageRow(msg, isMatch);
+        if (row) frag.appendChild(row);
       }
     }
+    this.listEl.appendChild(frag);
 
     if (this.searchQuery) {
       this.searchCountEl.textContent = `${matchCount} match${matchCount === 1 ? '' : 'es'}`;
@@ -512,13 +515,17 @@ export class ChatController {
   }
 
   renderSingleMessage(msg, isSearchMatch = false) {
-    const { participant } = this.getState();
-    const isOwn = participant && msg.sender_participant_id === participant.id;
-    const isOwner = participant && participant.role === 'owner';
-
     const existing = this.listEl.querySelector(`[data-msg-id="${msg.id}"]`);
     if (existing) existing.remove();
     this.listEl.querySelector('.empty-chat-note')?.remove();
+    const row = this.buildMessageRow(msg, isSearchMatch);
+    if (row) this.listEl.appendChild(row);
+  }
+
+  buildMessageRow(msg, isSearchMatch = false) {
+    const { participant } = this.getState();
+    const isOwn = participant && msg.sender_participant_id === participant.id;
+    const isOwner = participant && participant.role === 'owner';
 
     const row = document.createElement('div');
     row.className = `msg-row ${isOwn ? 'own' : ''} ${isSearchMatch ? 'search-match' : ''} ${msg.isOptimistic ? 'sending' : ''}`;
@@ -700,7 +707,7 @@ export class ChatController {
       row.appendChild(actions);
     }
 
-    this.listEl.appendChild(row);
+    return row;
   }
 
   async fetchAndDecryptAttachment(att) {

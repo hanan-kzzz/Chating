@@ -3,6 +3,7 @@
 const http = require('http');
 const path = require('path');
 const express = require('express');
+const compression = require('compression');
 const helmet = require('helmet');
 const cors = require('cors');
 const { Server } = require('socket.io');
@@ -28,7 +29,10 @@ function createAppServer() {
       methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     },
     maxHttpBufferSize: 1e6, // 1 MB max socket payload (files go via /attachments)
+    perMessageDeflate: { threshold: 1024 },
   });
+
+  app.use(compression());
 
   // Security headers
   app.use(
@@ -76,7 +80,17 @@ function createAppServer() {
 
   // Static Frontend (PWA)
   const publicDir = path.join(__dirname, '..', 'public');
-  app.use(express.static(publicDir, { extensions: ['html'] }));
+  app.use(
+    express.static(publicDir, {
+      extensions: ['html'],
+      maxAge: '1h',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    })
+  );
 
   // SPA fallback for invite/room deep links
   app.get('*', (req, res, next) => {
