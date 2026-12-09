@@ -85,7 +85,12 @@ function createAppServer() {
       extensions: ['html'],
       maxAge: '1h',
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith('index.html') || filePath.endsWith('sw.js')) {
+        if (
+          filePath.endsWith('index.html') ||
+          filePath.endsWith('sw.js') ||
+          filePath.endsWith('.css') ||
+          filePath.endsWith('.js')
+        ) {
           res.setHeader('Cache-Control', 'no-cache');
         }
       },
