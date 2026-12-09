@@ -22,8 +22,9 @@
   --radius-lg: 16px;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.1);
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 [data-theme="dark"] {
@@ -328,11 +329,21 @@ html, body {
   border: 1px solid var(--border);
   display: block;
 }
+.brand-title,
+.splash-title,
+.brand-inline,
+.form-topbar h2,
+.chat-title-row h2,
+.info-panel-header h3,
+.modal-header h3,
+.room-item-name {
+  font-family: var(--font-display);
+}
 .brand-title {
   margin: 0;
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 .brand-subtitle {
   margin: 8px 0 28px;
