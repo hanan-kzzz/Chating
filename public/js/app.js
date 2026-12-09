@@ -713,6 +713,35 @@ function openReportModal(target) {
   openModal(`Report ${target.display_name}`, wrap);
 }
 
+const FIXED_NAME_KEY = 'quietroom_fixed_name';
+
+function getFixedDisplayName() {
+  return (localStorage.getItem(FIXED_NAME_KEY) || '').trim();
+}
+
+function setFixedDisplayName(name) {
+  const clean = (name || '').trim().slice(0, 40);
+  if (clean) {
+    localStorage.setItem(FIXED_NAME_KEY, clean);
+  } else {
+    localStorage.removeItem(FIXED_NAME_KEY);
+  }
+  applyFixedDisplayName();
+}
+
+function applyFixedDisplayName() {
+  const fixed = getFixedDisplayName();
+  const createInput = document.getElementById('create-display-name');
+  const joinInput = document.getElementById('join-display-name');
+  const createCheck = document.getElementById('create-fix-name');
+  const joinCheck = document.getElementById('join-fix-name');
+
+  if (createInput && fixed) createInput.value = fixed;
+  if (joinInput && fixed) joinInput.value = fixed;
+  if (createCheck) createCheck.checked = Boolean(fixed);
+  if (joinCheck) joinCheck.checked = Boolean(fixed);
+}
+
 // --- Create Room Flow ---
 function initCreateRoom() {
   const form = document.getElementById('form-create-room');
@@ -810,7 +839,14 @@ function initCreateRoom() {
         }
       }
 
+      if (document.getElementById('create-fix-name')?.checked) {
+        setFixedDisplayName(displayName);
+      } else if (getFixedDisplayName()) {
+        setFixedDisplayName('');
+      }
+
       form.reset();
+      applyFixedDisplayName();
       await enterRoom(createdRoomId);
       successModal.classList.remove('hidden');
       playSuccessSound();
@@ -948,7 +984,14 @@ function initJoinRoom() {
         await saveRoomKey(res.room.id, roomKey);
       }
 
+      if (document.getElementById('join-fix-name')?.checked) {
+        setFixedDisplayName(displayName);
+      } else if (getFixedDisplayName()) {
+        setFixedDisplayName('');
+      }
+
       form.reset();
+      applyFixedDisplayName();
       await enterRoom(res.room.id, {
         room: res.room,
         participant: res.participant,
@@ -972,8 +1015,18 @@ function openSettingsModal() {
   const hideReads = localStorage.getItem('quietroom_hide_read_receipts') === 'true';
   const pushOn = localStorage.getItem('quietroom_push_enabled') !== 'false' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   const installed = isStandalonePwa();
+  const fixedName = getFixedDisplayName();
   const wrap = document.createElement('div');
   wrap.innerHTML = `
+    <div style="margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--border);">
+      <strong>Fixed Display Name</strong>
+      <div class="muted-text" style="margin-bottom:8px;">Automatically fill your name when creating or joining rooms.</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="m-fixed-name-input" type="text" maxlength="40" placeholder="Enter fixed name..." value="${escapeHtml(fixedName)}" style="flex:1;min-width:0;" autocomplete="off" />
+        <button id="m-save-fixed-name" class="btn btn-primary btn-sm" type="button">Save</button>
+        ${fixedName ? '<button id="m-clear-fixed-name" class="btn btn-ghost btn-sm" type="button">Clear</button>' : ''}
+      </div>
+    </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
       <div>
         <strong>Appearance</strong>
@@ -1010,6 +1063,23 @@ function openSettingsModal() {
     ${!installed ? `<button id="m-install-app" class="btn btn-primary btn-block" type="button">Install QuietRoom App</button>` : '<div class="muted-text">Running as installed app.</div>'}
   `;
   openModal('Settings', wrap);
+  wrap.querySelector('#m-save-fixed-name').addEventListener('click', () => {
+    const val = wrap.querySelector('#m-fixed-name-input').value.trim();
+    if (!val) {
+      showToast('Enter a name or click Clear.');
+      return;
+    }
+    setFixedDisplayName(val);
+    showToast('Fixed display name saved.');
+    closeModal();
+    openSettingsModal();
+  });
+  wrap.querySelector('#m-clear-fixed-name')?.addEventListener('click', () => {
+    setFixedDisplayName('');
+    showToast('Fixed display name cleared.');
+    closeModal();
+    openSettingsModal();
+  });
   wrap.querySelector('#m-toggle-theme').addEventListener('click', () => {
     toggleTheme();
     closeModal();
@@ -1313,6 +1383,7 @@ async function bootstrap() {
   initCreateRoom();
   initJoinRoom();
   initOwnerControls();
+  applyFixedDisplayName();
 
   // Deep link (?invite=... or ?code=...)
   const params = new URLSearchParams(window.location.search);

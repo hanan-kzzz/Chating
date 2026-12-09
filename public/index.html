@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=38" />
+  <link rel="stylesheet" href="/css/styles.css?v=40" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -104,6 +104,10 @@
           <div class="field">
             <label for="create-display-name">Your display name</label>
             <input id="create-display-name" type="text" maxlength="40" placeholder="e.g. Alex" required autocomplete="off" />
+            <label class="fixed-name-toggle">
+              <input id="create-fix-name" type="checkbox" />
+              <span>Save as my fixed name for future rooms</span>
+            </label>
           </div>
 
           <div class="field">
@@ -189,6 +193,10 @@
           <div class="field">
             <label for="join-display-name">Your display name</label>
             <input id="join-display-name" type="text" maxlength="40" placeholder="e.g. Jordan" required autocomplete="off" />
+            <label class="fixed-name-toggle">
+              <input id="join-fix-name" type="checkbox" />
+              <span>Save as my fixed name for future rooms</span>
+            </label>
           </div>
 
           <div class="field">
