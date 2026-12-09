@@ -167,55 +167,6 @@
             <span class="btn-label">Create Room</span>
           </button>
         </form>
-
-        <!-- Post-Creation Share Panel -->
-        <div id="create-success-panel" class="success-panel hidden">
-          <div class="success-icon">
-            <span class="icon" data-icon="check-circle"></span>
-          </div>
-          <h3>Room Created</h3>
-          <p class="muted-text">Share the Room ID or invitation link with participants along with the passcode.</p>
-
-          <div class="copy-row">
-            <span class="copy-label">Room ID</span>
-            <code id="created-room-code" class="copy-value"></code>
-            <button id="btn-copy-room-code" class="btn btn-ghost btn-sm" type="button" aria-label="Copy Room ID">
-              <span class="icon" data-icon="copy"></span>
-            </button>
-          </div>
-
-          <div class="copy-row">
-            <span class="copy-label">Invite Link</span>
-            <code id="created-invite-link" class="copy-value truncate"></code>
-            <button id="btn-copy-invite-link" class="btn btn-ghost btn-sm" type="button" aria-label="Copy invite link">
-              <span class="icon" data-icon="copy"></span>
-            </button>
-          </div>
-
-          <div class="copy-row">
-            <span class="copy-label">Passcode</span>
-            <code id="created-room-passcode" class="copy-value" data-masked="true">••••••</code>
-            <button id="btn-toggle-created-pw" class="btn btn-ghost btn-sm" type="button" aria-label="Show passcode">
-              <span class="icon" data-icon="eye"></span>
-            </button>
-            <button id="btn-copy-created-pw" class="btn btn-ghost btn-sm" type="button" aria-label="Copy passcode">
-              <span class="icon" data-icon="copy"></span>
-            </button>
-          </div>
-
-          <div id="created-qr-box" class="qr-box"></div>
-
-          <div class="field-row" style="margin-top: 12px;">
-            <button id="btn-share-created-room" class="btn btn-secondary btn-block" type="button">
-              <span class="icon" data-icon="share-2"></span>
-              <span>Share</span>
-            </button>
-            <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
-              <span>Enter Room</span>
-              <span class="icon" data-icon="arrow-right"></span>
-            </button>
-          </div>
-        </div>
       </section>
     </main>
 
@@ -559,9 +510,21 @@
           <span class="icon" data-icon="lock"></span>
           <span id="call-room-label">Call</span>
           <span id="call-duration" class="call-duration">00:00</span>
+          <span id="call-quality-badge" class="call-quality-badge hidden" title="Connection quality" aria-live="polite"></span>
+          <span id="call-role-badge" class="call-role-badge hidden">Listener</span>
         </div>
         <span id="call-encryption-note" class="call-enc-note">DTLS-SRTP Peer Encrypted</span>
       </header>
+
+      <div id="call-quality-notice" class="call-quality-notice hidden" role="status" aria-live="polite">
+        <span id="call-quality-notice-text">Weak connection detected — switched to audio-only.</span>
+        <div class="call-quality-notice-actions">
+          <button id="btn-call-restore-video" class="btn btn-sm btn-secondary" type="button">Restore Video</button>
+          <button id="btn-call-dismiss-notice" class="btn btn-sm btn-ghost" type="button" aria-label="Dismiss">&times;</button>
+        </div>
+      </div>
+
+      <div id="call-stage-bar" class="call-stage-bar hidden" aria-live="polite"></div>
 
       <div id="call-grid" class="call-grid"></div>
 
@@ -578,10 +541,91 @@
         <button id="btn-call-screenshare" class="btn btn-secondary btn-icon-lg" type="button" aria-label="Share screen" title="Share Screen">
           <span class="icon" data-icon="monitor"></span>
         </button>
+        <button id="btn-call-hand" class="btn btn-secondary btn-icon-lg" type="button" aria-label="Raise hand" title="Raise / Lower Hand">
+          <span class="icon" data-icon="hand"></span>
+        </button>
+        <button id="btn-call-stage-toggle" class="btn btn-secondary btn-sm hidden" type="button" aria-label="Switch stage mode" title="Join Stage / Step Down">
+          <span class="icon" data-icon="headphones"></span>
+          <span id="call-stage-toggle-label">Listen</span>
+        </button>
         <button id="btn-call-end" class="btn btn-danger btn-icon-lg" type="button" aria-label="End call" title="End Call">
           <span class="icon" data-icon="phone-off"></span>
         </button>
       </footer>
+    </div>
+
+    <!-- ROOM CREATED POP-UP MODAL -->
+    <div id="create-success-modal" class="modal-backdrop create-success-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="create-success-title">
+      <div class="modal-dialog create-success-dialog">
+        <div class="create-success-top">
+          <div class="create-success-title-group">
+            <span class="create-status-pill">
+              <span class="icon" data-icon="shield-check"></span>
+              <span>E2EE Ready</span>
+            </span>
+            <h3 id="create-success-title">Room Created</h3>
+            <p class="create-success-sub">Share the room ID, QR code, or link along with the passcode.</p>
+          </div>
+          <button id="btn-close-create-modal" class="btn btn-ghost btn-icon create-close-btn" type="button" aria-label="Close">
+            <span class="icon" data-icon="x"></span>
+          </button>
+        </div>
+
+        <div class="modal-body create-success-body">
+          <div class="create-hero-card">
+            <div class="create-qr-wrap">
+              <div id="created-qr-box" class="qr-box create-qr-box"></div>
+              <span class="create-qr-caption">Scan to join</span>
+            </div>
+            <div class="create-hero-info">
+              <span class="create-micro-label">Room ID</span>
+              <code id="created-room-code" class="create-hero-code"></code>
+              <button id="btn-copy-room-code" class="btn btn-secondary btn-sm create-copy-id-btn" type="button" aria-label="Copy Room ID">
+                <span class="icon" data-icon="copy"></span>
+                <span>Copy ID</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="create-creds-card">
+            <div class="create-cred-row">
+              <div class="create-cred-main">
+                <span class="create-micro-label">Invite Link</span>
+                <code id="created-invite-link" class="create-cred-value truncate"></code>
+              </div>
+              <button id="btn-copy-invite-link" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy invite link" title="Copy invite link">
+                <span class="icon" data-icon="copy"></span>
+              </button>
+            </div>
+
+            <div class="create-cred-row">
+              <div class="create-cred-main">
+                <span class="create-micro-label">Passcode</span>
+                <code id="created-room-passcode" class="create-cred-value" data-masked="true">••••••</code>
+              </div>
+              <div class="create-cred-actions">
+                <button id="btn-toggle-created-pw" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Show passcode" title="Show / Hide passcode">
+                  <span class="icon" data-icon="eye"></span>
+                </button>
+                <button id="btn-copy-created-pw" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy passcode" title="Copy passcode">
+                  <span class="icon" data-icon="copy"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="create-modal-actions">
+            <button id="btn-share-created-room" class="btn btn-secondary btn-block" type="button">
+              <span class="icon" data-icon="share-2"></span>
+              <span>Share</span>
+            </button>
+            <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
+              <span>Start Chatting</span>
+              <span class="icon" data-icon="arrow-right"></span>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- GENERIC MODAL / BOTTOM SHEET -->

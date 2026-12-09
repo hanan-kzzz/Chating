@@ -7,6 +7,31 @@ const { checkAndExpireRoom } = require('../middleware/auth');
 const { sendPushToRoomParticipants } = require('../utils/push');
 
 const ALLOWED_MSG_TYPES = new Set(['text', 'file', 'voice', 'system']);
+const MAX_ACTIVE_CALL_SPEAKERS = 8;
+const callStageState = new Map(); // callId -> { listeners: Map<participantId, displayName>, raisedHands: Map<participantId, displayName> }
+
+function getOrCreateCallStage(callId) {
+  let stage = callStageState.get(callId);
+  if (!stage) {
+    stage = { listeners: new Map(), raisedHands: new Map() };
+    callStageState.set(callId, stage);
+  }
+  return stage;
+}
+
+function serializeCallStage(stage) {
+  return {
+    maxSpeakers: MAX_ACTIVE_CALL_SPEAKERS,
+    listeners: Array.from(stage.listeners.entries()).map(([participantId, displayName]) => ({
+      participantId,
+      displayName,
+    })),
+    raisedHands: Array.from(stage.raisedHands.entries()).map(([participantId, displayName]) => ({
+      participantId,
+      displayName,
+    })),
+  };
+}
 
 function registerSocketHandlers(io) {
   // Authenticate every socket connection via guest session token
@@ -393,6 +418,7 @@ function registerSocketHandlers(io) {
             status: 'active',
             active_participants: [ctx.participant.id],
           });
+          const stage = getOrCreateCallStage(call.id);
           socket.to(roomId).emit('call:incoming', {
             roomId,
             call,
@@ -407,14 +433,16 @@ function registerSocketHandlers(io) {
             url: '/',
             tag: `quietroom-call-${roomId}`,
           });
+          return ack?.({ ok: true, call, role: 'speaker', stage: serializeCallStage(stage) });
         }
-        return ack?.({ ok: true, call });
+        const stage = getOrCreateCallStage(call.id);
+        return ack?.({ ok: true, call, role: 'speaker', stage: serializeCallStage(stage) });
       } catch (err) {
         return ack?.({ ok: false, error: err.message });
       }
     });
 
-    socket.on('call:join', async ({ roomId, callId }, ack) => {
+    socket.on('call:join', async ({ roomId, callId, mode = 'speaker' }, ack) => {
       try {
         const ctx = await getAuthorizedParticipant(roomId);
         if (!ctx) return ack?.({ ok: false, error: 'Unauthorized.' });
@@ -423,17 +451,143 @@ function registerSocketHandlers(io) {
           return ack?.({ ok: false, error: 'Call is no longer active.' });
         }
         const active = Array.isArray(call.active_participants) ? [...call.active_participants] : [];
-        if (!active.includes(ctx.participant.id)) {
-          active.push(ctx.participant.id);
-          await db.updateCallSession(call.id, { active_participants: active });
+        const stage = getOrCreateCallStage(call.id);
+        const alreadySpeaker = active.includes(ctx.participant.id);
+        const wantsListener = mode === 'listener';
+        const speakerCapReached = !alreadySpeaker && active.length >= MAX_ACTIVE_CALL_SPEAKERS;
+        const assignedRole = wantsListener || speakerCapReached ? 'listener' : 'speaker';
+        const reason = speakerCapReached ? 'mesh_cap' : null;
+
+        if (assignedRole === 'listener') {
+          if (alreadySpeaker) {
+            const nextActive = active.filter((id) => id !== ctx.participant.id);
+            await db.updateCallSession(call.id, { active_participants: nextActive });
+            call.active_participants = nextActive;
+          }
+          stage.listeners.set(ctx.participant.id, ctx.participant.display_name);
+        } else {
+          stage.listeners.delete(ctx.participant.id);
+          if (!alreadySpeaker) {
+            active.push(ctx.participant.id);
+            await db.updateCallSession(call.id, { active_participants: active });
+          }
+          call.active_participants = active;
         }
+
+        const serializedStage = serializeCallStage(stage);
         socket.to(roomId).emit('call:participant-joined', {
           roomId,
           callId: call.id,
           participantId: ctx.participant.id,
           displayName: ctx.participant.display_name,
+          role: assignedRole,
+          stage: serializedStage,
         });
-        return ack?.({ ok: true, call: { ...call, active_participants: active } });
+        return ack?.({
+          ok: true,
+          call,
+          role: assignedRole,
+          reason,
+          stage: serializedStage,
+        });
+      } catch (err) {
+        return ack?.({ ok: false, error: err.message });
+      }
+    });
+
+    socket.on('call:hand-toggle', async ({ roomId, callId, raised }, ack) => {
+      try {
+        const ctx = await getAuthorizedParticipant(roomId);
+        if (!ctx) return ack?.({ ok: false, error: 'Unauthorized.' });
+        const call = await db.getActiveCallSession(roomId);
+        if (!call || (callId && call.id !== callId)) {
+          return ack?.({ ok: false, error: 'Call is no longer active.' });
+        }
+        const stage = getOrCreateCallStage(call.id);
+        const isRaised = typeof raised === 'boolean' ? raised : !stage.raisedHands.has(ctx.participant.id);
+        if (isRaised) {
+          stage.raisedHands.set(ctx.participant.id, ctx.participant.display_name);
+        } else {
+          stage.raisedHands.delete(ctx.participant.id);
+        }
+        const serializedStage = serializeCallStage(stage);
+        io.to(roomId).emit('call:hand-updated', {
+          roomId,
+          callId: call.id,
+          participantId: ctx.participant.id,
+          displayName: ctx.participant.display_name,
+          raised: isRaised,
+          stage: serializedStage,
+        });
+        return ack?.({ ok: true, raised: isRaised, stage: serializedStage });
+      } catch (err) {
+        return ack?.({ ok: false, error: err.message });
+      }
+    });
+
+    socket.on('call:promote-speaker', async ({ roomId, callId, targetParticipantId }, ack) => {
+      try {
+        const ctx = await getAuthorizedParticipant(roomId);
+        if (!ctx || !isValidUuid(targetParticipantId)) {
+          return ack?.({ ok: false, error: 'Unauthorized or invalid participant.' });
+        }
+        const call = await db.getActiveCallSession(roomId);
+        if (!call || (callId && call.id !== callId)) {
+          return ack?.({ ok: false, error: 'Call is no longer active.' });
+        }
+        const canManageStage =
+          ctx.participant.role === 'owner' || call.initiator_participant_id === ctx.participant.id;
+        if (!canManageStage) {
+          return ack?.({ ok: false, error: 'Only the room owner or call initiator can promote speakers.' });
+        }
+        const active = Array.isArray(call.active_participants) ? [...call.active_participants] : [];
+        if (!active.includes(targetParticipantId) && active.length >= MAX_ACTIVE_CALL_SPEAKERS) {
+          return ack?.({ ok: false, error: `Speaker limit (${MAX_ACTIVE_CALL_SPEAKERS}) reached.` });
+        }
+        const stage = getOrCreateCallStage(call.id);
+        stage.listeners.delete(targetParticipantId);
+        stage.raisedHands.delete(targetParticipantId);
+        if (!active.includes(targetParticipantId)) {
+          active.push(targetParticipantId);
+          await db.updateCallSession(call.id, { active_participants: active });
+        }
+        const serializedStage = serializeCallStage(stage);
+        io.to(roomId).emit('call:stage-updated', {
+          roomId,
+          callId: call.id,
+          activeParticipants: active,
+          stage: serializedStage,
+        });
+        for (const t of findSocketsForParticipant(roomId, targetParticipantId)) {
+          t.emit('call:stage-promoted', { roomId, callId: call.id, stage: serializedStage });
+        }
+        return ack?.({ ok: true, stage: serializedStage });
+      } catch (err) {
+        return ack?.({ ok: false, error: err.message });
+      }
+    });
+
+    socket.on('call:step-down', async ({ roomId, callId }, ack) => {
+      try {
+        const ctx = await getAuthorizedParticipant(roomId);
+        if (!ctx) return ack?.({ ok: false, error: 'Unauthorized.' });
+        const call = await db.getActiveCallSession(roomId);
+        if (!call || (callId && call.id !== callId)) {
+          return ack?.({ ok: false, error: 'Call is no longer active.' });
+        }
+        const active = (call.active_participants || []).filter((id) => id !== ctx.participant.id);
+        await db.updateCallSession(call.id, { active_participants: active });
+        const stage = getOrCreateCallStage(call.id);
+        stage.listeners.set(ctx.participant.id, ctx.participant.display_name);
+        stage.raisedHands.delete(ctx.participant.id);
+        const serializedStage = serializeCallStage(stage);
+        io.to(roomId).emit('call:stage-updated', {
+          roomId,
+          callId: call.id,
+          activeParticipants: active,
+          stage: serializedStage,
+        });
+        return ack?.({ ok: true, role: 'listener', stage: serializedStage });
       } catch (err) {
         return ack?.({ ok: false, error: err.message });
       }
@@ -471,8 +625,12 @@ function registerSocketHandlers(io) {
         const call = await db.getActiveCallSession(roomId);
         if (!call || (callId && call.id !== callId)) return;
 
+        const stage = getOrCreateCallStage(call.id);
+        stage.listeners.delete(ctx.participant.id);
+        stage.raisedHands.delete(ctx.participant.id);
         const remaining = (call.active_participants || []).filter((id) => id !== ctx.participant.id);
-        if (remaining.length === 0) {
+        if (remaining.length === 0 && stage.listeners.size === 0) {
+          callStageState.delete(call.id);
           await db.updateCallSession(call.id, {
             active_participants: [],
             status: 'ended',
@@ -485,6 +643,7 @@ function registerSocketHandlers(io) {
             roomId,
             callId: call.id,
             participantId: ctx.participant.id,
+            stage: serializeCallStage(stage),
           });
         }
       } catch (_) {}

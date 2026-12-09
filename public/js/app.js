@@ -412,8 +412,21 @@ function ensureSocketConnected() {
       'call:signal': (payload) => {
         if (state.room?.id === payload.roomId) webrtc.onSignal(payload);
       },
-      'call:participant-left': ({ roomId, participantId }) => {
-        if (state.room?.id === roomId) webrtc.removePeer(participantId);
+      'call:participant-left': ({ roomId, participantId, stage }) => {
+        if (state.room?.id === roomId) {
+          if (stage) webrtc.stage = stage;
+          webrtc.removePeer(participantId);
+          webrtc.renderStageBar();
+        }
+      },
+      'call:hand-updated': (payload) => {
+        if (state.room?.id === payload.roomId) webrtc.onHandUpdated(payload);
+      },
+      'call:stage-updated': (payload) => {
+        if (state.room?.id === payload.roomId) webrtc.onStageUpdated(payload);
+      },
+      'call:stage-promoted': (payload) => {
+        if (state.room?.id === payload.roomId) webrtc.onStagePromoted(payload);
       },
       'call:ended': ({ roomId }) => {
         if (state.room?.id === roomId) webrtc.onCallEnded();
@@ -705,9 +718,15 @@ function initCreateRoom() {
   const form = document.getElementById('form-create-room');
   const errEl = document.getElementById('create-error');
   const submitBtn = document.getElementById('btn-submit-create');
-  const successPanel = document.getElementById('create-success-panel');
+  const successModal = document.getElementById('create-success-modal');
   let createdRoomId = null;
   let createdRoomMeta = null;
+
+  function closeCreateSuccessModal() {
+    successModal.classList.add('hidden');
+    createdRoomMeta = null;
+    createdRoomId = null;
+  }
 
   initCustomSelects((id, val) => {
     if (id === 'select-room-type') {
@@ -791,8 +810,9 @@ function initCreateRoom() {
         }
       }
 
-      form.classList.add('hidden');
-      successPanel.classList.remove('hidden');
+      form.reset();
+      await enterRoom(createdRoomId);
+      successModal.classList.remove('hidden');
       playSuccessSound();
     } catch (err) {
       playErrorSound();
@@ -845,13 +865,14 @@ function initCreateRoom() {
     await navigator.clipboard.writeText(shareText);
     showToast('Invite link & passcode copied to clipboard.');
   });
-  document.getElementById('btn-enter-created-room').addEventListener('click', () => {
-    if (createdRoomId) {
-      createdRoomMeta = null;
-      form.reset();
-      form.classList.remove('hidden');
-      successPanel.classList.add('hidden');
-      enterRoom(createdRoomId);
+  document.getElementById('btn-enter-created-room').addEventListener('click', closeCreateSuccessModal);
+  document.getElementById('btn-close-create-modal').addEventListener('click', closeCreateSuccessModal);
+  successModal.addEventListener('click', (e) => {
+    if (e.target === successModal) closeCreateSuccessModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !successModal.classList.contains('hidden')) {
+      closeCreateSuccessModal();
     }
   });
 }

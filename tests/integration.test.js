@@ -306,6 +306,46 @@ test('End-to-end multi-client room lifecycle, E2EE, moderation, calling, expiry 
   const sig = await aliceSignalPromise;
   assert.equal(sig.signal.type, 'offer');
 
+  // 8b. Call Stage Mode: Step Down, Raise Hand & Promote Speaker
+  const stepDownRes = await emitAck(bobSocket, 'call:step-down', {
+    roomId,
+    callId: callStart.call.id,
+  });
+  assert.equal(stepDownRes.role, 'listener');
+  assert.equal(stepDownRes.stage.listeners.length, 1);
+
+  const handUpdatedPromise = new Promise((resolve) => {
+    aliceSocket.once('call:hand-updated', resolve);
+  });
+  const handRes = await emitAck(bobSocket, 'call:hand-toggle', {
+    roomId,
+    callId: callStart.call.id,
+    raised: true,
+  });
+  assert.equal(handRes.raised, true);
+  const handUpdated = await handUpdatedPromise;
+  assert.equal(handUpdated.participantId, bobJoined.participant.id);
+  assert.equal(handUpdated.raised, true);
+
+  const promotedPromise = new Promise((resolve) => {
+    bobSocket.once('call:stage-promoted', resolve);
+  });
+  const promoteRes = await emitAck(aliceSocket, 'call:promote-speaker', {
+    roomId,
+    callId: callStart.call.id,
+    targetParticipantId: bobJoined.participant.id,
+  });
+  assert.equal(promoteRes.stage.listeners.length, 0);
+  assert.equal(promoteRes.stage.raisedHands.length, 0);
+  await promotedPromise;
+
+  const callEndedPromise = new Promise((resolve) => {
+    aliceSocket.once('call:ended', resolve);
+  });
+  bobSocket.emit('call:leave', { roomId, callId: callStart.call.id });
+  aliceSocket.emit('call:leave', { roomId, callId: callStart.call.id });
+  await callEndedPromise;
+
   // 9. Owner locks room -> new joiner rejected with 423
   const lockRes = await fetch(`${baseUrl}/api/rooms/${roomId}`, {
     method: 'PATCH',
