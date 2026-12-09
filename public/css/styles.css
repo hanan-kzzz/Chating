@@ -743,11 +743,58 @@ html, body {
   gap: 4px;
   flex-shrink: 0;
 }
+.create-desktop-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.create-security-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(141, 230, 0, 0.08);
+  border: 1px solid rgba(141, 230, 0, 0.22);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.create-security-note .icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.create-security-note .icon svg { width: 14px; height: 14px; }
 .create-modal-actions {
   display: grid;
   grid-template-columns: 1fr 1.35fr;
   gap: 10px;
-  margin-top: 2px;
+  margin-top: auto;
+}
+@media (min-width: 720px) {
+  .create-success-dialog {
+    max-width: 680px;
+  }
+  .create-success-body {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 18px;
+    align-items: stretch;
+  }
+  .create-hero-card {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    padding: 18px 14px;
+  }
+  .create-hero-info {
+    align-items: center;
+  }
+  .create-qr-box svg {
+    width: 136px;
+    height: 136px;
+  }
 }
 @media (max-width: 440px) {
   .create-hero-card {

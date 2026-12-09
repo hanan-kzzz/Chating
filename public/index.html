@@ -587,42 +587,49 @@
             </div>
           </div>
 
-          <div class="create-creds-card">
-            <div class="create-cred-row">
-              <div class="create-cred-main">
-                <span class="create-micro-label">Invite Link</span>
-                <code id="created-invite-link" class="create-cred-value truncate"></code>
-              </div>
-              <button id="btn-copy-invite-link" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy invite link" title="Copy invite link">
-                <span class="icon" data-icon="copy"></span>
-              </button>
-            </div>
-
-            <div class="create-cred-row">
-              <div class="create-cred-main">
-                <span class="create-micro-label">Passcode</span>
-                <code id="created-room-passcode" class="create-cred-value" data-masked="true">••••••</code>
-              </div>
-              <div class="create-cred-actions">
-                <button id="btn-toggle-created-pw" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Show passcode" title="Show / Hide passcode">
-                  <span class="icon" data-icon="eye"></span>
-                </button>
-                <button id="btn-copy-created-pw" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy passcode" title="Copy passcode">
+          <div class="create-desktop-main">
+            <div class="create-creds-card">
+              <div class="create-cred-row">
+                <div class="create-cred-main">
+                  <span class="create-micro-label">Invite Link</span>
+                  <code id="created-invite-link" class="create-cred-value truncate"></code>
+                </div>
+                <button id="btn-copy-invite-link" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy invite link" title="Copy invite link">
                   <span class="icon" data-icon="copy"></span>
                 </button>
               </div>
-            </div>
-          </div>
 
-          <div class="create-modal-actions">
-            <button id="btn-share-created-room" class="btn btn-secondary btn-block" type="button">
-              <span class="icon" data-icon="share-2"></span>
-              <span>Share</span>
-            </button>
-            <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
-              <span>Start Chatting</span>
-              <span class="icon" data-icon="arrow-right"></span>
-            </button>
+              <div class="create-cred-row">
+                <div class="create-cred-main">
+                  <span class="create-micro-label">Passcode</span>
+                  <code id="created-room-passcode" class="create-cred-value" data-masked="true">••••••</code>
+                </div>
+                <div class="create-cred-actions">
+                  <button id="btn-toggle-created-pw" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Show passcode" title="Show / Hide passcode">
+                    <span class="icon" data-icon="eye"></span>
+                  </button>
+                  <button id="btn-copy-created-pw" class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Copy passcode" title="Copy passcode">
+                    <span class="icon" data-icon="copy"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="create-security-note">
+              <span class="icon" data-icon="lock"></span>
+              <span>Zero-knowledge E2EE. Only people with the passcode can decrypt messages.</span>
+            </div>
+
+            <div class="create-modal-actions">
+              <button id="btn-share-created-room" class="btn btn-secondary btn-block" type="button">
+                <span class="icon" data-icon="share-2"></span>
+                <span>Share</span>
+              </button>
+              <button id="btn-enter-created-room" class="btn btn-primary btn-block" type="button">
+                <span>Start Chatting</span>
+                <span class="icon" data-icon="arrow-right"></span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
