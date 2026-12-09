@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quietroom-shell-v18';
+const CACHE_NAME = 'quietroom-shell-v19';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

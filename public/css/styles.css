@@ -1408,6 +1408,28 @@ html, body {
   border-radius: 8px;
 }
 .msg-attachment img { cursor: zoom-in; }
+
+/* In-app Camera Snap Controls */
+.snap-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 16px;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.snap-shutter-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 4px solid #ffffff;
+  background: rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+.snap-shutter-btn:active {
+  transform: scale(0.92);
+  background: #ffffff;
+}
 .call-controls {
   display: flex;
   align-items: center;

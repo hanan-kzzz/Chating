@@ -94,11 +94,40 @@ export class ChatController {
       if (file) this.handleFileUpload(file);
     });
 
-    this.cameraBtn.addEventListener('click', () => this.cameraInput.click());
+    this.cameraBtn.addEventListener('click', () => this.openCameraSnap());
     this.cameraInput.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       e.target.value = '';
       if (file) this.handleFileUpload(file, 'image');
+    });
+
+    this.snapModal = document.getElementById('camera-snap-modal');
+    this.snapVideo = document.getElementById('snap-video');
+    this.snapPreview = document.getElementById('snap-preview');
+    this.snapCaptureBtn = document.getElementById('btn-snap-capture');
+    this.snapConfirmWrap = document.getElementById('snap-confirm-actions');
+    this.snapFacing = 'environment';
+    this.snapStream = null;
+    this.snapBlob = null;
+
+    document.getElementById('btn-close-snap')?.addEventListener('click', () => this.closeCameraSnap());
+    document.getElementById('btn-snap-switch')?.addEventListener('click', () => {
+      this.snapFacing = this.snapFacing === 'environment' ? 'user' : 'environment';
+      this.startCameraSnapStream();
+    });
+    this.snapCaptureBtn?.addEventListener('click', () => this.captureSnapFrame());
+    document.getElementById('btn-snap-retake')?.addEventListener('click', () => {
+      this.snapBlob = null;
+      this.snapPreview.classList.add('hidden');
+      this.snapVideo.classList.remove('hidden');
+      this.snapCaptureBtn.classList.remove('hidden');
+      this.snapConfirmWrap.classList.add('hidden');
+    });
+    document.getElementById('btn-snap-send')?.addEventListener('click', async () => {
+      if (!this.snapBlob) return;
+      const file = new File([this.snapBlob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      this.closeCameraSnap();
+      await this.handleFileUpload(file, 'image');
     });
 
     // Clipboard Paste (Ctrl+V images/files)
@@ -957,6 +986,64 @@ export class ChatController {
     if (!this.lightboxEl) return;
     this.lightboxEl.classList.add('hidden');
     this.lightboxContent.innerHTML = '';
+  }
+
+  async openCameraSnap() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.cameraInput.click();
+      return;
+    }
+    this.snapBlob = null;
+    this.snapPreview.classList.add('hidden');
+    this.snapVideo.classList.remove('hidden');
+    this.snapCaptureBtn.classList.remove('hidden');
+    this.snapConfirmWrap.classList.add('hidden');
+    this.snapModal.classList.remove('hidden');
+    await this.startCameraSnapStream();
+  }
+
+  async startCameraSnapStream() {
+    this.snapStream?.getTracks().forEach((t) => t.stop());
+    try {
+      this.snapStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: this.snapFacing },
+        audio: false,
+      });
+      this.snapVideo.srcObject = this.snapStream;
+      this.snapVideo.play().catch(() => {});
+    } catch {
+      this.closeCameraSnap();
+      this.cameraInput.click();
+    }
+  }
+
+  captureSnapFrame() {
+    if (!this.snapVideo.videoWidth) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = this.snapVideo.videoWidth;
+    canvas.height = this.snapVideo.videoHeight;
+    canvas.getContext('2d').drawImage(this.snapVideo, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      this.snapBlob = blob;
+      this.snapPreview.src = URL.createObjectURL(blob);
+      this.snapVideo.classList.add('hidden');
+      this.snapPreview.classList.remove('hidden');
+      this.snapCaptureBtn.classList.add('hidden');
+      this.snapConfirmWrap.classList.remove('hidden');
+    }, 'image/jpeg', 0.9);
+  }
+
+  closeCameraSnap() {
+    this.snapStream?.getTracks().forEach((t) => t.stop());
+    this.snapStream = null;
+    this.snapVideo.srcObject = null;
+    if (this.snapPreview.src?.startsWith('blob:')) {
+      URL.revokeObjectURL(this.snapPreview.src);
+      this.snapPreview.src = '';
+    }
+    this.snapBlob = null;
+    this.snapModal?.classList.add('hidden');
   }
 
   async startVoiceRecording() {
