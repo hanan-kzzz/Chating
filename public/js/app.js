@@ -301,6 +301,9 @@ function ensureSocketConnected() {
       'message:deleted': ({ roomId, messageId }) => {
         if (state.room?.id === roomId) chat.applyMessageDeleted(messageId);
       },
+      'attachment:viewed': ({ roomId, messageId, attachmentId, viewedBy }) => {
+        if (state.room?.id === roomId) chat.applyAttachmentViewed({ messageId, attachmentId, viewedBy });
+      },
       'message:pinned': ({ roomId, messageId, isPinned }) => {
         if (state.room?.id === roomId) chat.applyMessagePinned(messageId, isPinned);
       },
@@ -446,10 +449,11 @@ function setGlobalLoading(loading) {
 }
 
 // --- Enter Active Room ---
-async function enterRoom(roomId) {
+async function enterRoom(roomId, preloaded = null) {
   setGlobalLoading(true);
   try {
-    const data = await apiFetch(`/api/rooms/${roomId}`);
+    ensureSocketConnected();
+    const data = preloaded || (await apiFetch(`/api/rooms/${roomId}`));
     state.room = data.room;
     state.participant = data.participant;
     state.participants = data.participants || [];
@@ -470,11 +474,11 @@ async function enterRoom(roomId) {
     renderRoomHeader();
     renderInfoPanel();
 
-    ensureSocketConnected();
+    const tasks = [chat.loadHistory(roomId)];
     if (getSocket()?.connected) {
-      await joinSocketChannel(roomId);
+      tasks.push(joinSocketChannel(roomId));
     }
-    await chat.loadHistory(roomId);
+    await Promise.all(tasks);
   } catch (err) {
     showToast(err.message || 'Unable to enter room.');
     if (err.status === 404 || err.status === 410 || err.status === 403) {
@@ -921,7 +925,11 @@ function initJoinRoom() {
       }
 
       form.reset();
-      await enterRoom(res.room.id);
+      await enterRoom(res.room.id, {
+        room: res.room,
+        participant: res.participant,
+        participants: res.participants || [res.participant],
+      });
     } catch (err) {
       errEl.textContent = err.message || 'Failed to join room.';
       errEl.classList.remove('hidden');

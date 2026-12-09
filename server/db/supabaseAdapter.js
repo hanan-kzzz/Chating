@@ -272,6 +272,17 @@ class SupabaseAdapter {
     return data;
   }
 
+  async updateAttachment(id, patch) {
+    const { data, error } = await this.client
+      .from('attachments')
+      .update(patch)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
   async uploadBlob(storagePath, buffer) {
     const { error } = await this.client.storage
       .from(this.bucket)

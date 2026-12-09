@@ -69,7 +69,7 @@ function createAppServer() {
 
   // API Routes
   app.use('/api/rooms', createRoomsRouter(io));
-  app.use('/api/rooms', createMessagesRouter());
+  app.use('/api/rooms', createMessagesRouter(io));
   app.use('/api/rooms', createModerationRouter(io));
   app.use('/api/ice-servers', createIceRouter());
   app.use('/api/push', createPushRouter());

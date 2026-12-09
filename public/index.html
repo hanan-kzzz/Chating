@@ -312,6 +312,9 @@
           </div>
 
           <div class="chat-header-actions">
+            <button id="btn-view-once-mode" class="btn btn-ghost btn-icon view-once-toggle" type="button" aria-label="Toggle View Once media" title="View Once: Off">
+              <span class="view-once-badge">1</span>
+            </button>
             <div class="composer-popover-anchor desktop-only">
               <button id="btn-disappear-timer" class="btn btn-ghost btn-icon" type="button" aria-label="Disappearing message timer" title="Disappearing timer: Off">
                 <span class="icon" data-icon="clock"></span>
@@ -435,6 +438,9 @@
               <div id="voice-recording-bar" class="voice-recording-bar hidden">
                 <span class="rec-dot"></span>
                 <span id="voice-rec-timer">0:00</span>
+                <button id="btn-voice-view-once" class="btn btn-ghost btn-sm view-once-toggle" type="button" title="Send as View Once">
+                  <span class="view-once-badge">1</span>
+                </button>
                 <button id="btn-cancel-voice" class="btn btn-ghost btn-sm" type="button">Cancel</button>
                 <button id="btn-send-voice" class="btn btn-primary btn-sm" type="button">Send</button>
               </div>
@@ -621,7 +627,10 @@
       </div>
       <div class="snap-controls">
         <button id="btn-snap-capture" class="snap-shutter-btn" type="button" aria-label="Take photo"></button>
-        <div id="snap-confirm-actions" class="hidden" style="display:flex;gap:12px;">
+        <div id="snap-confirm-actions" class="hidden" style="display:flex;gap:12px;align-items:center;">
+          <button id="btn-snap-view-once" class="btn btn-secondary btn-icon view-once-toggle" type="button" aria-label="View once" title="View Once">
+            <span class="view-once-badge">1</span>
+          </button>
           <button id="btn-snap-retake" class="btn btn-secondary" type="button">Retake</button>
           <button id="btn-snap-send" class="btn btn-primary" type="button">
             <span class="icon" data-icon="send"></span>

@@ -1430,6 +1430,52 @@ html, body {
   transform: scale(0.92);
   background: #ffffff;
 }
+
+/* View-Once Media UI */
+.view-once-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.7px dashed currentColor;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.view-once-toggle.active {
+  color: #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.14);
+}
+.view-once-toggle.active .view-once-badge {
+  border-style: solid;
+  background: #38bdf8;
+  color: #0c0c0e;
+  border-color: #38bdf8;
+}
+.view-once-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(128, 128, 138, 0.35);
+  background: rgba(128, 128, 138, 0.14);
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.view-once-pill:hover:not(:disabled) {
+  background: rgba(128, 128, 138, 0.24);
+}
+.view-once-pill.opened,
+.view-once-pill:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .call-controls {
   display: flex;
   align-items: center;

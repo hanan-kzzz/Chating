@@ -347,10 +347,19 @@ class MemoryAdapter {
   // --- Attachments ---
   async createAttachment(data) {
     const id = data.id || crypto.randomUUID();
-    const att = { id, message_id: null, created_at: this._now(), ...data };
+    const att = { id, message_id: null, is_view_once: false, viewed_by: [], created_at: this._now(), ...data };
     this.state.attachments.set(id, att);
     this._save();
     return { ...att };
+  }
+
+  async updateAttachment(id, patch) {
+    const a = this.state.attachments.get(id);
+    if (!a) return null;
+    const updated = { ...a, ...patch };
+    this.state.attachments.set(id, updated);
+    this._save();
+    return { ...updated };
   }
 
   async getAttachmentById(id) {

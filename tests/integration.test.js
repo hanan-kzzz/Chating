@@ -252,6 +252,40 @@ test('End-to-end multi-client room lifecycle, E2EE, moderation, calling, expiry 
   const decFile = await subtle.decrypt({ name: 'AES-GCM', iv: fileIv }, bobRoomKey, dlBuf);
   assert.equal(Buffer.from(decFile).toString(), 'Encrypted image bytes test');
 
+  // 7b. View-once attachment enforcement
+  const voForm = new FormData();
+  voForm.append('file', new Blob([encFile]), 'encrypted.bin');
+  voForm.append('encryptedMetadata', encMeta.ciphertext);
+  voForm.append('metadataIv', encMeta.iv);
+  voForm.append('fileIv', Buffer.from(fileIv).toString('base64'));
+  voForm.append('mimeCategory', 'image');
+  voForm.append('isViewOnce', 'true');
+
+  const voUploadRes = await fetch(`${baseUrl}/api/rooms/${roomId}/attachments`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${created.sessionToken}` },
+    body: voForm,
+  });
+  assert.equal(voUploadRes.status, 201);
+  const { attachment: voAtt } = await voUploadRes.json();
+  assert.equal(voAtt.is_view_once, true);
+
+  const voDl1 = await fetch(`${baseUrl}/api/rooms/${roomId}/attachments/${voAtt.id}`, {
+    headers: { Authorization: `Bearer ${bobJoined.sessionToken}` },
+  });
+  assert.equal(voDl1.status, 200);
+
+  const voMark = await fetch(`${baseUrl}/api/rooms/${roomId}/attachments/${voAtt.id}/viewed`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${bobJoined.sessionToken}` },
+  });
+  assert.equal(voMark.status, 200);
+
+  const voDl2 = await fetch(`${baseUrl}/api/rooms/${roomId}/attachments/${voAtt.id}`, {
+    headers: { Authorization: `Bearer ${bobJoined.sessionToken}` },
+  });
+  assert.equal(voDl2.status, 410);
+
   // 8. WebRTC Call Signaling
   const bobIncoming = new Promise((resolve) => {
     bobSocket.once('call:incoming', resolve);

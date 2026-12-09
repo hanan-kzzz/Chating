@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS attachments (
     file_iv TEXT NOT NULL,
     mime_category VARCHAR(32) NOT NULL CHECK (mime_category IN ('image', 'video', 'audio', 'document')),
     size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+    is_view_once BOOLEAN NOT NULL DEFAULT FALSE,
+    viewed_by JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

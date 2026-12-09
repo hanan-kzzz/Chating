@@ -25,7 +25,11 @@ export class ChatController {
     this.messages = []; // decrypted message objects
     this.seenIds = new Set();
     this.blobUrlCache = new Map(); // attachmentId -> objectUrl
+    this.pendingDownloads = new Map(); // attachmentId -> Promise<objectUrl>
     this.localPreviewCache = new Map(); // clientMsgId -> { objectUrl, mimeCategory, name }
+    this.viewOnceMode = false;
+    this.voiceViewOnce = false;
+    this.snapViewOnce = false;
     this.replyTo = null;
     this.editingMessage = null;
     this.searchQuery = '';
@@ -126,8 +130,30 @@ export class ChatController {
     document.getElementById('btn-snap-send')?.addEventListener('click', async () => {
       if (!this.snapBlob) return;
       const file = new File([this.snapBlob], `snap-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      const vo = this.snapViewOnce || this.viewOnceMode;
       this.closeCameraSnap();
-      await this.handleFileUpload(file, 'image');
+      await this.handleFileUpload(file, 'image', vo);
+    });
+
+    // View-Once Toggles (Header, Voice, Camera Snap)
+    this.viewOnceHeaderBtn = document.getElementById('btn-view-once-mode');
+    this.viewOnceHeaderBtn?.addEventListener('click', () => {
+      this.viewOnceMode = !this.viewOnceMode;
+      this.viewOnceHeaderBtn.classList.toggle('active', this.viewOnceMode);
+      this.viewOnceHeaderBtn.title = `View Once: ${this.viewOnceMode ? 'On' : 'Off'}`;
+      showToast(this.viewOnceMode ? 'View Once enabled for next media' : 'View Once off');
+    });
+
+    this.voiceViewOnceBtn = document.getElementById('btn-voice-view-once');
+    this.voiceViewOnceBtn?.addEventListener('click', () => {
+      this.voiceViewOnce = !this.voiceViewOnce;
+      this.voiceViewOnceBtn.classList.toggle('active', this.voiceViewOnce);
+    });
+
+    this.snapViewOnceBtn = document.getElementById('btn-snap-view-once');
+    this.snapViewOnceBtn?.addEventListener('click', () => {
+      this.snapViewOnce = !this.snapViewOnce;
+      this.snapViewOnceBtn.classList.toggle('active', this.snapViewOnce);
     });
 
     // Clipboard Paste (Ctrl+V images/files)
@@ -548,7 +574,9 @@ export class ChatController {
           const attWrap = document.createElement('div');
           attWrap.className = 'msg-attachment';
           const localPrev = msg.client_msg_id ? this.localPreviewCache.get(msg.client_msg_id) : null;
-          if (localPrev) {
+          if (att.is_view_once) {
+            this.renderViewOnceAttachment(att, attWrap, msg);
+          } else if (localPrev) {
             this.renderAttachmentElement(attWrap, localPrev.objectUrl, localPrev.mimeCategory, localPrev.name);
             if (msg.isOptimistic) {
               const badge = document.createElement('div');
@@ -675,26 +703,122 @@ export class ChatController {
     this.listEl.appendChild(row);
   }
 
-  async renderEncryptedAttachment(att, container) {
+  async fetchAndDecryptAttachment(att) {
     const { room, roomKey } = this.getState();
+    if (!roomKey) throw new Error('Key unavailable');
+    if (this.blobUrlCache.has(att.id)) {
+      return { objectUrl: this.blobUrlCache.get(att.id), meta: {} };
+    }
+    if (!this.pendingDownloads.has(att.id)) {
+      const task = (async () => {
+        const [meta, encryptedBuf] = await Promise.all([
+          decryptMessage(roomKey, att.encrypted_metadata, att.metadata_iv),
+          apiFetch(`/api/rooms/${room.id}/attachments/${att.id}`),
+        ]);
+        const decryptedBuf = await decryptBytes(roomKey, encryptedBuf, att.file_iv);
+        const blob = new Blob([decryptedBuf], { type: meta.mimeType || 'application/octet-stream' });
+        const objectUrl = URL.createObjectURL(blob);
+        if (!att.is_view_once) {
+          this.blobUrlCache.set(att.id, objectUrl);
+        }
+        return { objectUrl, meta };
+      })();
+      this.pendingDownloads.set(att.id, task);
+      task.finally(() => this.pendingDownloads.delete(att.id));
+    }
+    return this.pendingDownloads.get(att.id);
+  }
+
+  async renderEncryptedAttachment(att, container) {
+    const { roomKey } = this.getState();
     if (!roomKey) {
       container.textContent = '[Encrypted file — key unavailable]';
       return;
     }
     try {
-      const meta = await decryptMessage(roomKey, att.encrypted_metadata, att.metadata_iv);
-      let objectUrl = this.blobUrlCache.get(att.id);
-      if (!objectUrl) {
-        const encryptedBuf = await apiFetch(`/api/rooms/${room.id}/attachments/${att.id}`);
-        const decryptedBuf = await decryptBytes(roomKey, encryptedBuf, att.file_iv);
-        const blob = new Blob([decryptedBuf], { type: meta.mimeType || 'application/octet-stream' });
-        objectUrl = URL.createObjectURL(blob);
-        this.blobUrlCache.set(att.id, objectUrl);
-      }
-
+      const { objectUrl, meta } = await this.fetchAndDecryptAttachment(att);
       this.renderAttachmentElement(container, objectUrl, att.mime_category, meta.name);
     } catch {
       container.textContent = '[Failed to decrypt attachment]';
+    }
+  }
+
+  renderViewOnceAttachment(att, container, msg) {
+    const { room, participant } = this.getState();
+    const isSender = participant && msg.sender_participant_id === participant.id;
+    const viewedBy = Array.isArray(att.viewed_by) ? att.viewed_by : [];
+    const alreadyViewedByMe = participant && viewedBy.includes(participant.id);
+    const openedByOther = participant && viewedBy.some((id) => id !== participant.id);
+
+    const typeLabel = att.mime_category === 'video' ? 'Video' : att.mime_category === 'audio' ? 'Voice' : 'Photo';
+
+    container.innerHTML = '';
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'view-once-pill';
+
+    if (isSender) {
+      pill.disabled = true;
+      pill.classList.toggle('opened', openedByOther);
+      pill.innerHTML = `<span class="view-once-badge">1</span><span>${openedByOther ? `Opened` : `${typeLabel} · View once`}</span>`;
+      container.appendChild(pill);
+      return;
+    }
+
+    if (alreadyViewedByMe) {
+      pill.disabled = true;
+      pill.classList.add('opened');
+      pill.innerHTML = `<span class="view-once-badge">1</span><span>Opened</span>`;
+      container.appendChild(pill);
+      return;
+    }
+
+    pill.innerHTML = `<span class="view-once-badge">1</span><span>Tap to ${att.mime_category === 'audio' ? 'play' : 'view'} ${typeLabel.toLowerCase()}</span>`;
+    pill.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (pill.disabled) return;
+      pill.disabled = true;
+      pill.innerHTML = `<span class="btn-spinner"></span><span>Decrypting...</span>`;
+      try {
+        const { objectUrl } = await this.fetchAndDecryptAttachment(att);
+        // Mark viewed on server immediately so it cannot be re-fetched
+        await apiFetch(`/api/rooms/${room.id}/attachments/${att.id}/viewed`, { method: 'POST' });
+        if (!viewedBy.includes(participant.id)) viewedBy.push(participant.id);
+        att.viewed_by = viewedBy;
+
+        if (att.mime_category === 'audio') {
+          const audio = new Audio(objectUrl);
+          pill.innerHTML = `<span class="view-once-badge">1</span><span>Playing voice...</span>`;
+          const finishAudio = () => {
+            URL.revokeObjectURL(objectUrl);
+            pill.classList.add('opened');
+            pill.innerHTML = `<span class="view-once-badge">1</span><span>Opened</span>`;
+          };
+          audio.addEventListener('ended', finishAudio);
+          audio.addEventListener('error', finishAudio);
+          audio.play().catch(finishAudio);
+        } else {
+          this.openLightbox(objectUrl, att.mime_category, `${typeLabel} (View once)`, true, () => {
+            URL.revokeObjectURL(objectUrl);
+            pill.classList.add('opened');
+            pill.innerHTML = `<span class="view-once-badge">1</span><span>Opened</span>`;
+          });
+        }
+      } catch (err) {
+        pill.classList.add('opened');
+        pill.innerHTML = `<span class="view-once-badge">1</span><span>${escapeHtml(err.message || 'Unavailable')}</span>`;
+      }
+    });
+    container.appendChild(pill);
+  }
+
+  applyAttachmentViewed({ messageId, attachmentId, viewedBy }) {
+    const msg = this.messages.find((m) => m.id === messageId);
+    if (!msg || !Array.isArray(msg.attachments)) return;
+    const att = msg.attachments.find((a) => a.id === attachmentId);
+    if (att) {
+      att.viewed_by = viewedBy;
+      this.renderSingleMessage(msg);
     }
   }
 
@@ -807,10 +931,48 @@ export class ChatController {
     }
   }
 
-  async handleFileUpload(file, forcedCategory = null) {
+  async compressImageIfNeeded(file) {
+    if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < 150 * 1024) {
+      return file;
+    }
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = reject;
+        i.src = URL.createObjectURL(file);
+      });
+      const maxDim = 1600;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(img.src);
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.82));
+      if (blob && blob.size < file.size) {
+        return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' });
+      }
+    } catch {
+      // fallback to original file
+    }
+    return file;
+  }
+
+  async handleFileUpload(rawFile, forcedCategory = null, forcedViewOnce = null) {
     const { room, roomKey, deviceKeys, participant } = this.getState();
     if (!room || !roomKey) return showToast('Encryption key not ready.');
 
+    const file = await this.compressImageIfNeeded(rawFile);
     if (file.size > 15 * 1024 * 1024) {
       return showToast('File exceeds 15 MB limit.');
     }
@@ -820,6 +982,12 @@ export class ChatController {
       if (file.type.startsWith('image/')) mimeCategory = 'image';
       else if (file.type.startsWith('video/')) mimeCategory = 'video';
       else if (file.type.startsWith('audio/')) mimeCategory = 'audio';
+    }
+
+    const isViewOnce = (forcedViewOnce !== null ? forcedViewOnce : this.viewOnceMode) && mimeCategory !== 'document';
+    if (this.viewOnceMode) {
+      this.viewOnceMode = false;
+      this.viewOnceHeaderBtn?.classList.remove('active');
     }
 
     const clientMsgId = crypto.randomUUID();
@@ -839,7 +1007,7 @@ export class ChatController {
       sender_name: participant.display_name,
       message_type: mimeCategory === 'audio' ? 'voice' : 'file',
       decryptedText: '',
-      attachments: [{ id: `opt-att-${clientMsgId}`, mime_category: mimeCategory }],
+      attachments: [{ id: `opt-att-${clientMsgId}`, mime_category: mimeCategory, is_view_once: isViewOnce, viewed_by: [] }],
       reactions: [],
       delivered_to: [],
       read_by: [],
@@ -852,12 +1020,14 @@ export class ChatController {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const { encryptedBlob, iv: fileIv } = await encryptBytes(roomKey, arrayBuffer);
-      const { ciphertext: encryptedMetadata, iv: metadataIv } = await encryptMessage(
-        roomKey,
-        { name: file.name, mimeType: file.type, size: file.size },
-        deviceKeys.ecdsaPair.privateKey
-      );
+      const [{ encryptedBlob, iv: fileIv }, { ciphertext: encryptedMetadata, iv: metadataIv }] = await Promise.all([
+        encryptBytes(roomKey, arrayBuffer),
+        encryptMessage(
+          roomKey,
+          { name: file.name, mimeType: file.type, size: file.size },
+          deviceKeys.ecdsaPair.privateKey
+        ),
+      ]);
 
       const form = new FormData();
       form.append('file', encryptedBlob, 'encrypted.bin');
@@ -865,16 +1035,16 @@ export class ChatController {
       form.append('metadataIv', metadataIv);
       form.append('fileIv', fileIv);
       form.append('mimeCategory', mimeCategory);
+      if (isViewOnce) form.append('isViewOnce', 'true');
 
       const { attachment } = await apiFetch(`/api/rooms/${room.id}/attachments`, {
         method: 'POST',
         body: form,
       }, 60000);
 
-      const label = '';
       const { ciphertext, iv, signature } = await encryptMessage(
         roomKey,
-        { text: label, ts: Date.now() },
+        { text: '', ts: Date.now() },
         deviceKeys.ecdsaPair.privateKey
       );
 
@@ -967,17 +1137,29 @@ export class ChatController {
     return wrap;
   }
 
-  openLightbox(objectUrl, mimeCategory, fileName = 'media') {
+  openLightbox(objectUrl, mimeCategory, fileName = 'media', isViewOnce = false, onClose = null) {
     if (!this.lightboxEl) return;
+    this.lightboxOnClose = onClose;
     this.lightboxFilename.textContent = fileName;
-    this.lightboxDownload.href = objectUrl;
-    this.lightboxDownload.download = fileName;
+    this.lightboxDownload.classList.toggle('hidden', isViewOnce);
+    if (!isViewOnce) {
+      this.lightboxDownload.href = objectUrl;
+      this.lightboxDownload.download = fileName;
+    }
     this.lightboxContent.innerHTML = '';
     if (mimeCategory === 'image') {
       const img = document.createElement('img');
       img.src = objectUrl;
       img.alt = fileName;
       this.lightboxContent.appendChild(img);
+    } else if (mimeCategory === 'video') {
+      const video = document.createElement('video');
+      video.src = objectUrl;
+      video.controls = true;
+      video.autoplay = true;
+      video.playsInline = true;
+      if (isViewOnce) video.setAttribute('controlsList', 'nodownload');
+      this.lightboxContent.appendChild(video);
     }
     this.lightboxEl.classList.remove('hidden');
   }
@@ -986,6 +1168,11 @@ export class ChatController {
     if (!this.lightboxEl) return;
     this.lightboxEl.classList.add('hidden');
     this.lightboxContent.innerHTML = '';
+    if (this.lightboxOnClose) {
+      const cb = this.lightboxOnClose;
+      this.lightboxOnClose = null;
+      cb();
+    }
   }
 
   async openCameraSnap() {
@@ -998,6 +1185,8 @@ export class ChatController {
     this.snapVideo.classList.remove('hidden');
     this.snapCaptureBtn.classList.remove('hidden');
     this.snapConfirmWrap.classList.add('hidden');
+    this.snapViewOnce = false;
+    this.snapViewOnceBtn?.classList.remove('active');
     this.snapModal.classList.remove('hidden');
     await this.startCameraSnapStream();
   }
@@ -1087,7 +1276,10 @@ export class ChatController {
         const mimeType = recorder.mimeType || 'audio/webm';
         const blob = new Blob(this.recordedChunks, { type: mimeType });
         const file = new File([blob], `voice-${Date.now()}.webm`, { type: mimeType });
-        await this.handleFileUpload(file, 'audio');
+        const vo = this.voiceViewOnce || this.viewOnceMode;
+        this.voiceViewOnce = false;
+        this.voiceViewOnceBtn?.classList.remove('active');
+        await this.handleFileUpload(file, 'audio', vo);
       }
       this.recordedChunks = [];
     };

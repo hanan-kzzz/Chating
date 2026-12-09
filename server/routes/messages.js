@@ -19,7 +19,7 @@ const upload = multer({
 
 const ALLOWED_MIME_CATEGORIES = new Set(['image', 'video', 'audio', 'document']);
 
-function createMessagesRouter() {
+function createMessagesRouter(io) {
   const router = express.Router();
 
   /**
@@ -92,7 +92,7 @@ function createMessagesRouter() {
           return res.status(400).json({ error: 'Encrypted file payload is required.' });
         }
 
-        const { encryptedMetadata, metadataIv, fileIv, mimeCategory } = req.body || {};
+        const { encryptedMetadata, metadataIv, fileIv, mimeCategory, isViewOnce } = req.body || {};
         if (!isValidBase64(encryptedMetadata, 8192) || !isValidBase64(metadataIv, 128) || !isValidBase64(fileIv, 128)) {
           return res.status(400).json({ error: 'Invalid encrypted attachment metadata or IV.' });
         }
@@ -100,6 +100,7 @@ function createMessagesRouter() {
           return res.status(400).json({ error: 'Unsupported attachment category.' });
         }
 
+        const viewOnceFlag = (isViewOnce === 'true' || isViewOnce === true) && mimeCategory !== 'document';
         const db = getDb();
         const storagePath = `${req.room.id}/${crypto.randomUUID()}.enc`;
         await db.uploadBlob(storagePath, req.file.buffer);
@@ -113,6 +114,8 @@ function createMessagesRouter() {
           file_iv: fileIv,
           mime_category: mimeCategory,
           size_bytes: req.file.buffer.length,
+          is_view_once: viewOnceFlag,
+          viewed_by: [],
         });
 
         return res.status(201).json({ attachment });
@@ -137,11 +140,56 @@ function createMessagesRouter() {
       if (!attachment || attachment.room_id !== req.room.id) {
         return res.status(404).json({ error: 'Attachment not found.' });
       }
+      if (
+        attachment.is_view_once &&
+        attachment.uploader_participant_id !== req.participant.id &&
+        Array.isArray(attachment.viewed_by) &&
+        attachment.viewed_by.includes(req.participant.id)
+      ) {
+        return res.status(410).json({ error: 'This view-once media has already been opened.' });
+      }
 
       const buffer = await db.downloadBlob(attachment.storage_path);
       res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader(
+        'Cache-Control',
+        attachment.is_view_once ? 'private, no-store' : 'private, max-age=86400, immutable'
+      );
       return res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  /**
+   * POST /api/rooms/:roomId/attachments/:attachmentId/viewed
+   * Marks a view-once attachment as opened/played by the current participant.
+   */
+  router.post('/:roomId/attachments/:attachmentId/viewed', apiLimiter, requireSession, requireRoomParticipant, async (req, res, next) => {
+    try {
+      const { attachmentId } = req.params;
+      if (!isValidUuid(attachmentId)) {
+        return res.status(400).json({ error: 'Invalid attachment ID.' });
+      }
+      const db = getDb();
+      const attachment = await db.getAttachmentById(attachmentId);
+      if (!attachment || attachment.room_id !== req.room.id) {
+        return res.status(404).json({ error: 'Attachment not found.' });
+      }
+      const viewedBy = Array.isArray(attachment.viewed_by) ? [...attachment.viewed_by] : [];
+      if (!viewedBy.includes(req.participant.id)) {
+        viewedBy.push(req.participant.id);
+        await db.updateAttachment(attachment.id, { viewed_by: viewedBy });
+      }
+      if (io) {
+        io.to(req.room.id).emit('attachment:viewed', {
+          roomId: req.room.id,
+          attachmentId: attachment.id,
+          messageId: attachment.message_id,
+          viewedBy,
+        });
+      }
+      return res.json({ viewed: true, viewedBy });
     } catch (err) {
       next(err);
     }
