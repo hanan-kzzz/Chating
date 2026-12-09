@@ -595,7 +595,7 @@ html, body {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
-.create-success-dialog {
+.modal-dialog.create-success-dialog {
   max-width: 460px;
   border-radius: 20px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
@@ -728,14 +728,19 @@ html, body {
 .create-cred-main {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .create-cred-value {
+  display: block;
   font-family: var(--font-mono);
   font-size: 13px;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .create-cred-actions {
   display: flex;
@@ -768,12 +773,15 @@ html, body {
 .create-security-note .icon svg { width: 14px; height: 14px; }
 .create-modal-actions {
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
+  grid-template-columns: 1fr 1.4fr;
   gap: 10px;
   margin-top: auto;
 }
+.create-modal-actions .btn {
+  white-space: nowrap;
+}
 @media (min-width: 720px) {
-  .create-success-dialog {
+  .modal-dialog.create-success-dialog {
     max-width: 680px;
   }
   .create-success-body {
