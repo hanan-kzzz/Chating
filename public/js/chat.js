@@ -9,7 +9,7 @@ import {
   encryptBytes,
   decryptBytes,
 } from './crypto.js';
-import { iconSvg, escapeHtml, formatMessageHtml, playNotificationChime, playMessageSentSound, showToast } from './ui.js';
+import { iconSvg, escapeHtml, formatMessageHtml, playNotificationChime, playMessageSentSound, playReactionSound, showToast } from './ui.js';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🎉'];
 const COMPOSER_EMOJIS = [
@@ -1328,6 +1328,7 @@ export class ChatController {
     const { room } = this.getState();
     if (!room) return;
     try {
+      playReactionSound();
       await emitWithAck('reaction:toggle', { roomId: room.id, messageId, emoji });
     } catch (err) {
       showToast(err.message);

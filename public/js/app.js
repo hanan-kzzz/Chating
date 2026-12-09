@@ -18,7 +18,7 @@ import {
 import { connectSocket, emitWithAck, getSocket } from './socket.js';
 import { ChatController } from './chat.js';
 import { WebRtcController } from './webrtc.js';
-import { renderIcons, showToast, openModal, closeModal, initCustomSelects, escapeHtml, playNotificationChime } from './ui.js';
+import { renderIcons, showToast, openModal, closeModal, initCustomSelects, escapeHtml, playNotificationChime, playJoinRoomSound, playSuccessSound, playErrorSound } from './ui.js';
 import { generateQrSvg } from './qr.js';
 
 const state = {
@@ -469,6 +469,7 @@ async function enterRoom(roomId, preloaded = null) {
     }
 
     showView('view-chat');
+    playJoinRoomSound();
     document.getElementById('sidebar-rooms').classList.remove('open');
     renderSidebarRooms();
     renderRoomHeader();
@@ -792,7 +793,9 @@ function initCreateRoom() {
 
       form.classList.add('hidden');
       successPanel.classList.remove('hidden');
+      playSuccessSound();
     } catch (err) {
+      playErrorSound();
       errEl.textContent = err.message || 'Failed to create room.';
       errEl.classList.remove('hidden');
     } finally {
@@ -931,6 +934,7 @@ function initJoinRoom() {
         participants: res.participants || [res.participant],
       });
     } catch (err) {
+      playErrorSound();
       errEl.textContent = err.message || 'Failed to join room.';
       errEl.classList.remove('hidden');
     } finally {

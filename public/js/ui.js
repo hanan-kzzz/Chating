@@ -150,40 +150,68 @@ export function formatMessageHtml(rawText) {
 }
 
 /**
- * Plays a subtle synthesized chime using Web Audio API unless muted.
+ * Reuses a single AudioContext for zero-allocation, low-latency Web Audio sound effects.
  */
-function playTone(freqs, duration = 0.14, gainVal = 0.06, type = 'sine') {
+let sharedAudioCtx = null;
+
+function getAudioCtx() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+function playTone(freqs, duration = 0.12, gainVal = 0.05, type = 'sine') {
   if (localStorage.getItem('quietroom_sound_muted') === 'true') return;
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getAudioCtx();
+    if (!ctx) return;
     const now = ctx.currentTime;
     freqs.forEach((f, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
-      const start = now + idx * (duration * 0.75);
+      const start = now + idx * (duration * 0.72);
       osc.frequency.setValueAtTime(f, start);
       gain.gain.setValueAtTime(gainVal, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
-      osc.stop(start + duration + 0.02);
+      osc.stop(start + duration + 0.015);
     });
-    setTimeout(() => ctx.close().catch(() => {}), (freqs.length * duration + 0.3) * 1000);
   } catch {
     // ignore audio context restrictions
   }
 }
 
 export function playNotificationChime() {
-  playTone([587.33, 880], 0.14, 0.06);
+  playTone([587.33, 880], 0.13, 0.055);
 }
 
 export function playMessageSentSound() {
-  playTone([520], 0.06, 0.03);
+  playTone([520, 660], 0.055, 0.03);
+}
+
+export function playReactionSound() {
+  playTone([740, 987.77], 0.05, 0.028);
+}
+
+export function playJoinRoomSound() {
+  playTone([523.25, 659.25, 783.99], 0.09, 0.04);
+}
+
+export function playSuccessSound() {
+  playTone([587.33, 783.99], 0.09, 0.04);
+}
+
+export function playErrorSound() {
+  playTone([220, 185], 0.11, 0.045, 'triangle');
 }
 
 export function playCallConnectSound() {
