@@ -1,9 +1,9 @@
-const CACHE_NAME = 'quietroom-shell-v37';
+const CACHE_NAME = 'quietroom-shell-v38';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/css/styles.css?v=37',
+  '/css/styles.css?v=38',
   '/js/app.js',
   '/js/api.js',
   '/js/crypto.js',
